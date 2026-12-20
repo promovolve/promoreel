@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_op_money.html" import subnav with context %}
+{% from "components/alert.html" import alert %}
+{% block title %}{{ t("Settings") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Money") }}</h1>
+{{ subnav("/op/money/settings") }}
+{{ alert(error) }}
+<h2>{{ t("Settings") }}</h2>
+{#- each setting says what it changes and what it leaves alone -#}
+<form method="post" action="/op/money/settings" class="settings">
+  <label for="fee-pct">{{ t("Fee (%)") }}</label>
+  <input id="fee-pct" name="fee_pct" type="number" min="0" max="100" value="{{ cfg.fee_pct }}" required aria-describedby="fee-hint">
+  <small id="fee-hint">{{ t("Taken from what each booked day pays the owner. A sent IO keeps the fee it was sent with.") }}</small>
+  <label for="deadline-h">{{ t("Offer deadline (hours)") }}</label>
+  <input id="deadline-h" name="deadline_h" type="number" min="1" max="144" value="{{ cfg.deadline_h }}" required aria-describedby="deadline-hint">
+  <small id="deadline-hint">{{ t("How long an owner has to answer an IO, from when it is sent. A sent IO keeps its deadline.") }}</small>
+  <button>{{ t("Save") }}</button>
+</form>
+{% endblock %}

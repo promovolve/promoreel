@@ -1,0 +1,26 @@
+{#- Approve or reject a waiting application, side by side and the same weight: every row is a
+    decision. Reject opens a small panel by the button (no script) that names what is rejected,
+    what follows, and asks the reason the applicant will see. A refused reject opens it again
+    with what was typed (`data-open`, menu.js). -#}
+{% from "components/alert.html" import alert %}
+{% macro decide(base, id, name, after) %}
+{% set mine = kept.id == id|string %}
+<div class="decide-row">
+  <form method="post" action="{{ base }}/approve"><button class="plain"><span class="sr">{{ name }}: </span>{{ t("Approve") }}</button></form>
+  <button type="button" class="plain" popovertarget="reject-{{ id }}"><span class="sr">{{ name }}: </span>{{ t("Reject") }}</button>
+</div>
+<div popover id="reject-{{ id }}" class="decide-panel"{% if mine %} data-open{% endif %} aria-labelledby="reject-{{ id }}-h">
+  <form method="post" action="{{ base }}/reject">
+    <h3 id="reject-{{ id }}-h">{{ t("Reject {name}").format(name=name) }}</h3>
+    <p>{{ after }}</p>
+    {% if mine %}{{ alert(error) }}{% endif %}
+    <label for="why-{{ id }}">{{ t("Reason") }}</label>
+    <textarea id="why-{{ id }}" name="reason" aria-describedby="why-{{ id }}-hint" required maxlength="500">{{ kept.reason if mine }}</textarea>
+    <small id="why-{{ id }}-hint">{{ t("The applicant will see this reason.") }}</small>
+    <div class="decide-row end">
+      <button type="button" class="plain" popovertarget="reject-{{ id }}" popovertargetaction="hide">{{ t("Close") }}</button>
+      <button class="danger">{{ t("Reject") }}</button>
+    </div>
+  </form>
+</div>
+{% endmacro %}

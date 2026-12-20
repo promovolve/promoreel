@@ -1,0 +1,236 @@
+{% extends "_slot.html" %}
+{% from "components/remove.html" import remove %}
+{% from "components/alert.html" import note with context %}
+{% from "_items.html" import poster with context %}
+{% from "components/swatch.html" import swatch %}
+{% from "components/panel.html" import panel with context %}
+{% from "components/part.html" import part %}
+{% from "components/week.html" import week as week_grid with context %}
+{% set days = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+{% block tab %}
+{#- The timetable first, once there are two playlists to paint (one plays at every hour): its
+    palette is the index of the playlists, each with its hours; an hour touched on it is what the
+    preview plays; each playlist's videos follow, in ruled parts. -#}
+{% set rbyid = {} %}{% for r, _ in reels if r %}{% set _ = rbyid.update({r.id: r}) %}{% endfor %}
+{% set usual = t("Usual playlist") %}
+{% set new_playlist %}
+    {% set used = reels[1:] | map(attribute="0.color") | list %}
+    {% call panel("new-playlist", t("+ New playlist")) %}
+      <form method="post" action="/slots/{{ slot.id }}/reels" hx-post="/slots/{{ slot.id }}/reels" hx-target="#main" hx-select="#main" hx-swap="outerMorph">
+        <label>{{ t("Name") }}<input name="name" required></label>
+        <label>{{ t("Colour") }}<input type="color" name="color" value="{{ ['#e69500', '#2a9d8f', '#d1495b', '#8e7dbe', '#3d8bd9', '#6a994e', '#c97c5d', '#b5838d'] | reject('in', used) | first }}"></label>
+        <button class="plain">{{ t("Add") }}</button>
+      </form>
+    {% endcall %}
+{% endset %}
+{#- with one playlist (no palette to name it) the preview carries the usual playlist's name and count -#}
+{% set preview %}
+  <div class="preview" data-kind="" data-name="{{ usual }}" data-count="{{ reels[0][1] | length }}">
+    <h2 id="preview-at">{{ t("Preview") }}</h2>
+    <p id="preview-what"></p>
+    <div id="preview-box" class="preview-box"><cuelay-video id="preview" style="display:block; aspect-ratio:16/9; background:#000"></cuelay-video></div>
+    <p class="quiet">{{ t("Booked ads round and round, the playlist in the positions nobody bought.") if slot.placement == "screen" else t("One of the booked ads, or the playlist when nothing is booked.") }}</p>
+  </div>
+{% endset %}
+{% if reels | length == 1 %}{#- one playlist: nothing to paint, so no timetable; the preview plays now -#}
+<p>{{ t("The usual playlist plays at every hour. To play something else at some hours, make another playlist.") }}</p>
+{{ new_playlist }}
+{{ preview }}
+{% else %}
+<h2>{{ t("Playlists by day and hour") }}</h2>
+<p>{{ t("Press an hour to preview it. Pick a playlist and drag across the hours to paint it.") }}</p>
+<div class="timetable">
+  <div class="palette">
+    {% for r, own in reels %}
+    {% set hours = hours_text(rw, r.id if r else none, days, t("All day"), t) %}
+    <button type="button" class="pick" aria-pressed="false" data-kind="{{ r.id if r }}" data-count="{{ own | length }}" data-color="{{ r.color if r }}" data-name="{{ r.name if r else usual }}">
+      {{ swatch(r.color if r else none) }}<span><b>{{ r.name if r else usual }}</b><small>{{ t("Plays in every hour no other playlist is assigned to.") if not r else (hours or t("Not painted yet.")) }}</small></span>
+    </button>
+    {% endfor %}
+    {{ new_playlist }}
+  </div>
+  <form method="post" action="/slots/{{ slot.id }}/own/timetable" class="grid">
+    {% call(wd, h) week_grid(days=days) %}{% set r = rbyid.get(rw.get((wd, h))) %}{% set k = byid.get(week.get((wd, h))) %}{% set at = days[wd] ~ " " ~ h ~ ":00" ~ (" · " ~ k.name if k else "") %}<button type="button" data-cell="{{ wd }}-{{ h }}" data-at="{{ at }}" aria-label="{{ at }}, {{ r.name if r else usual }}"{% if r %} style="background-color:{{ r.color }}"{% endif %}></button><input type="hidden" name="c-{{ wd }}-{{ h }}" value="{{ r.id if r }}">{% endcall %}
+    <p class="save"><button>{{ t("Save") }}</button> <span class="unsaved" role="status" hidden>{{ t("Unsaved changes") }}</span> <button type="button" class="plain unsaved" data-undo hidden>{{ t("Undo") }}</button></p>
+  </form>
+  {{ preview }}
+</div>
+{% endif %}
+
+{% for reel, own in reels %}
+{% set hours = hours_text(rw, reel.id if reel else none, days, t("All day"), t) %}
+{% set head %}{{ swatch(reel.color if reel else none) }} {{ reel.name if reel else usual }}{% endset %}
+{% call part("reel-" ~ loop.index, head) %}
+  {#- adding, moving or taking out a video draws only this playlist again -#}
+  {% set here = 'hx-target="closest section" hx-select="section[aria-labelledby=reel-%d]" hx-swap="outerMorph"' | format(loop.index) %}
+  <div>
+    <p>{% if hours %}{{ t("Plays {hours}, left first.").format(hours=hours) }}{% elif reel %}{{ t("Not painted yet.") }}{% else %}{{ t("Every hour is painted with another playlist.") }}{% endif %}</p>
+    {% if own %}
+    {#- the loop as a reel: each video as wide as it is long, the last joined back to the first -#}
+    <div class="reel">
+      <ol>
+        {% for i in own %}{% set to = "/slots/" ~ slot.id ~ "/playlist/" ~ i.id %}
+        <li style="flex-grow: {{ i.seconds | round | int }}" draggable="true">
+          {% if i.widget %}<span class="poster none" aria-hidden="true">{{ "☀" if i.widget == "weather" else "▤" }}</span>{% else %}{{ poster(media_url(i.video) if i.video else "") }}{% endif %}
+          {% set label = t(widget_names[i.widget]) if i.widget else i.name %}
+          <span class="name">{{ label }}</span> <span class="quiet">{{ t("{s} s").format(s=i.seconds | round | int) }}</span>
+          {% set need = "Needs a screen whose venue has a prefecture." if i.widget == "weather" and not placed else "Needs a news feed in Settings." if i.widget == "news" and not fed else "" %}
+          {% if need %}<small class="quiet" style="grid-column: 1 / -1">{% if i.widget == "news" %}<a href="/slots/{{ slot.id }}/settings#news">{{ t(need) }}</a>{% else %}{{ t(need) }}{% endif %}</small>{% endif %}
+          <span class="moves">
+            {% if not loop.first %}<form method="post" action="{{ to }}/move" hx-post="{{ to }}/move" {{ here | safe }}><button class="plain" name="by" value="-1" aria-label="{{ t('Move earlier') }}: {{ label }}">←</button></form>{% endif %}
+            {% if not loop.last %}<form method="post" action="{{ to }}/move" hx-post="{{ to }}/move" {{ here | safe }}><button class="plain" name="by" value="1" aria-label="{{ t('Move later') }}: {{ label }}">→</button></form>{% endif %}
+            <form method="post" action="{{ to }}/remove" hx-post="{{ to }}/remove" {{ here | safe }}><button class="plain" aria-label="{{ t('Remove') }}: {{ label }}">×</button></form>
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="back">↺ {{ t("Repeats every {s} s").format(s=own | sum(attribute="seconds") | round | int) }}</p>
+    </div>
+    {% elif reel and hours %}
+    {% call note("advisory") %}{{ t("Nothing in it yet, so the usual playlist plays in its hours.") }}{% endcall %}
+    {% else %}
+    <p>{{ t("Nothing in the playlist yet.") }}</p>
+    {% endif %}
+    {% set have = own | map(attribute="ad_id") | list %}
+    {% set left = ads | rejectattr("id", "in", have) | list %}
+    {% set wleft = offered | reject("in", own | map(attribute="widget") | list) | list if slot.placement == "screen" else [] %}
+    {% if left or wleft %}
+    {% call panel("add-" ~ (reel.id if reel else "usual"), t("Add videos")) %}
+      <form method="post" action="/slots/{{ slot.id }}/playlist" hx-post="/slots/{{ slot.id }}/playlist" {{ here | safe }}>
+        <input type="hidden" name="reel_id" value="{{ reel.id if reel }}">
+        {% if not reel %}<label><input type="checkbox" name="everywhere" value="1"> {{ t("Add to all my slots") }}</label>{% endif %}
+        <ul class="adds">
+          {% for w in wleft %}
+          <li><span class="poster none" aria-hidden="true">{{ "☀" if w == "weather" else "▤" }}</span><span><b>{{ t(widget_names[w]) }}</b> <span class="quiet">{{ t("{s} s").format(s=30) }}</span></span>
+            <button class="plain" name="widget" value="{{ w }}">{{ t("Add") }}</button></li>
+          {% endfor %}
+          {% for x in left %}{% set made = x.made.astimezone(tz) %}
+          <li>{{ poster(media_url(x.video) if x.video else "") }}<span><b>{{ x.name }}</b> <span class="quiet">{{ t("{s} s").format(s=x.seconds | round | int) }} · {{ t("made {m}/{d}").format(m=made.month, d=made.day) }}</span></span>
+            <button class="plain" name="ad_id" value="{{ x.id }}">{{ t("Add") }}</button></li>
+          {% endfor %}
+        </ul>
+      </form>
+    {% endcall %}
+    {% endif %}
+    {% if reel %}
+    {{ remove("/slots/" ~ slot.id ~ "/reels/" ~ reel.id ~ "/remove", t("Remove this playlist"), t("Remove {name}? Its hours go back to the usual playlist.").format(name=reel.name), 'hx-target="#main" hx-select="#main" hx-swap="outerMorph"') }}
+    {% endif %}
+  </div>
+{% endcall %}
+{% endfor %}
+{% if not ads %}
+<p>{{ t("Make a video under Videos and press Put on screens in its editor; it can then be added here.") }}</p>
+{% endif %}
+
+{% endblock %}
+{% block scripts %}
+<script src="/static/timetable.js" defer></script>
+<script type="module" src="/static/design/player.js"></script>
+<script type="module" src="/static/design/widgets.js"></script>
+<script type="module">
+  const { playEntries } = await import("/static/design/widgets.js");
+  // The hour last pressed on the timetable (now, at first; always now with no timetable), with the playlist painted there,
+  // saved or not, and what plays then in words. A screen's preview is its loop, as a playlist in
+  // the player's own shape of an ad (Cuelay's checkAd); a page's player picks one ad itself, from
+  // the same URL. Each hour gets a fresh player, so it switches at once rather than after the ad.
+  const url = "/slot/{{ slot.id }}?preview=1", screen = {{ (slot.placement == "screen") | tojson }};
+  const days = {{ days | tojson }}, grid = () => document.querySelector(".timetable .grid");
+  const T = {{ {"preview": t("Preview"), "at": t("{m}/{d} ({wd}) {h}:00"), "playlist": t("Playlist: {name}"),
+    "fallback": t("{name} (no videos yet, so the usual playlist)"), "none": t("{name} (no videos yet)"),
+    "sold": t("Sold: {n} of {p} positions"), "failed": t("The preview failed to load. Press the hour again.")} | tojson }};
+  let stop = () => {}; // the hour playing now
+  let last = grid()?.querySelector('[data-cell="{{ now_cell[0] }}-{{ now_cell[1] }}"]'), seq = 0;
+  const show = async () => {
+    if (!last?.isConnected) last = null; // its timetable was drawn again, or is gone
+    const n = ++seq, [wd, h] = (last?.dataset.cell ?? "{{ now_cell[0] }}-{{ now_cell[1] }}").split("-");
+    const painted = last ? last.nextElementSibling.value : "";
+    const q = `${url}&at=${wd}-${h}&reel=${painted}`;
+    let body;
+    try {
+      const r = await fetch(q, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      body = await r.json();
+    } catch {
+      if (n === seq) document.getElementById("preview-what").textContent = T.failed;
+      return;
+    }
+    if (n !== seq) return; // a later hour was pressed meanwhile
+    grid()?.querySelectorAll(".at").forEach((c) => c.classList.remove("at"));
+    last?.classList.add("at");
+    stop();
+    stop = () => {};
+    const old = document.getElementById("preview"), fresh = old.cloneNode(), box = old.parentElement;
+    box.querySelectorAll(".widget-host").forEach((h) => h.remove());
+    if (screen) {
+      const host = Object.assign(document.createElement("div"), { className: "widget-host" });
+      box.append(host);
+      old.replaceWith(fresh);
+      stop = playEntries(fresh, host, body.ads.map(a => a.widget ? a : {
+        videoUrl: a.video, creative: a.creative, clickThrough: a.clickThrough ?? undefined,
+        adParameters: typeof a.adParameters === "string" ? a.adParameters : "{}",
+      }));
+    } else {
+      fresh.setAttribute("slot", q);
+      old.replaceWith(fresh);
+    }
+    const [, m, d] = body.at.slice(0, 10).split("-");
+    const at = T.at.replace("{m}", +m).replace("{d}", +d).replace("{wd}", days[wd]).replace("{h}", h);
+    document.getElementById("preview-at").textContent = `${T.preview} — ${at}`;
+    const p = [...document.querySelectorAll(".timetable .pick")].find((x) => x.dataset.kind === painted) ?? document.querySelector(".preview"), name = p.dataset.name;
+    const own = +p.dataset.count ? name : (painted ? T.fallback : T.none).replace("{name}", name);
+    document.getElementById("preview-what").textContent = T.playlist.replace("{name}", own)
+      + (body.positions ? " · " + T.sold.replace("{n}", body.booked).replace("{p}", body.positions) : "");
+  };
+  const touch = () => {
+    const c = document.activeElement?.closest("[data-cell]");
+    if (c) last = c;
+    show();
+  };
+  await customElements.whenDefined("cuelay-video");
+  // heard on the page, so a timetable drawn again still previews; a part drawn again plays anew
+  const onGrid = (f) => (e) => grid()?.contains(e.target) && f();
+  addEventListener("focusin", onGrid(touch)); // a press, a drag's first cell, or the arrow keys
+  addEventListener("click", onGrid(touch)); // Space/Enter paints the focused cell; so does Undo
+  addEventListener("htmx:after:swap", () => {
+    show();
+    if (document.getElementById("new-playlist")?.matches(":popover-open")) document.getElementById("new-playlist").hidePopover();
+  });
+  await show();
+</script>
+<script>
+  // Drag a tile within its reel: dropping sends the arrows' move, by how many places it went,
+  // through one of its arrows (a reel of two or more has one on every tile), so it too redraws
+  // only that playlist. Listened for on the page, so a redrawn reel still drags. The browser's
+  // own drag and drop: mouse only; the arrows stay for keyboard and touch.
+  let from = null, to = null;
+  const tiles = () => [...(from?.parentElement?.children ?? [])]; // none once redrawn
+  document.addEventListener("dragstart", (e) => {
+    from = e.target.closest?.(".reel li");
+    if (!from) return;
+    from.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+  });
+  document.addEventListener("dragover", (e) => {
+    const li = e.target.closest?.(".reel li");
+    if (!from || !li || li.parentElement !== from.parentElement) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+    tiles().forEach((t) => t.classList.remove("before", "after"));
+    li.classList.add(after ? "after" : "before");
+    to = tiles().indexOf(li) + (after ? 1 : 0);
+  });
+  document.addEventListener("drop", (e) => {
+    if (!from || to === null) return;
+    e.preventDefault();
+    const i = tiles().indexOf(from), by = to > i ? to - 1 - i : to - i;
+    const arrow = from.querySelector('button[name="by"]');
+    if (by === 0 || !arrow) return;
+    arrow.value = by;
+    arrow.form.requestSubmit(arrow);
+  });
+  document.addEventListener("dragend", () => {
+    tiles().forEach((t) => t.classList.remove("before", "after", "dragging"));
+    from = to = null;
+  });
+</script>
+{% endblock %}

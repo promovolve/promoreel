@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_ios.html" import status with context %}
+{% block title %}{{ t("Insertion orders") }} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% from "components/day.html" import md with context %}
+{% macro deals(rows, empty) %}
+{% if rows %}
+{#- the same columns in the same places in every section -#}
+{% set k = cols(t("Number"), t("Advertiser"), t("Owner"), t("Slot"), Col(t("Dates"), cls="nowrap"), t("Status"), Col(t("Days settled"), true)) %}
+{% call table(k, "deals") %}
+  {% for d in rows %}
+  <tr>
+    {%- call td(k[0]) %}<a href="/op/ios/{{ d.io.id }}">{{ d.io.number }}</a>{% endcall %}
+    {{- td(k[1], d.advertiser) }}{{ td(k[2], d.owner) }}{{ td(k[3], d.slots|join(t(", "))) }}{{ td(k[4], md(d.first) ~ " – " ~ md(d.last)) }}{{ td(k[5], status(d.state, advertiser=true)) }}{{ td(k[6], d.settled ~ " / " ~ d.days) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ empty }}</p>{% endif %}
+{% endmacro %}
+{% block main %}
+<h1>{{ t("Insertion orders") }}</h1>
+<h2 id="running">{{ t("Running or not started") }}</h2>
+{{ deals(running, t("Nothing is running or coming up.")) }}
+<h2 id="ended">{{ t("Ended") }}</h2>
+{{ deals(ended, t("Nothing has ended.")) }}
+<h2 id="cancelled">{{ t("Cancelled lines") }}</h2>
+{% if cancelled %}
+{% set k = cols(t("Number"), t("Slot"), Col(t("Cancelled on"), cls="nowrap"), Col(t("Refund to the advertiser"), true), t("Reason"), t("Cancelled by")) %}
+{% call table(k) %}
+  {% for c in cancelled %}
+  <tr>
+    {%- call td(k[0]) %}<a href="/op/ios/{{ c.io.id }}">{{ c.io.number }}</a>{% endcall %}
+    {{- td(k[1], c.slot) }}{{ td(k[2], md(c.record.first)) }}
+    {%- call td(k[3]) %}{% if c.record.pct is none %}—{% else %}{{ c.record.pct }}%{% endif %}{% endcall %}
+    {{- td(k[4], c.record.reason) }}{{ td(k[5], c.record.by or "") }}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ t("No line has been cancelled.") }}</p>{% endif %}
+{% endblock %}

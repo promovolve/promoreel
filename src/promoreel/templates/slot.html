@@ -1,0 +1,79 @@
+{% extends "_slot.html" %}
+{% from "_ios.html" import time_left with context %}
+{% from "_terms.html" import kind_fields, shared with context %}
+{% from "components/week.html" import week as week_grid with context %}
+{% from "components/swatch.html" import swatch %}
+{% from "components/panel.html" import panel with context %}
+{% from "components/sales.html" import sales with context %}
+{% from "components/day.html" import day with context %}
+{% from "components/table.html" import table, td %}
+{% block tab %}
+{% set days = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<h2>{{ t("Sales, next 30 days") }}</h2>
+<p class="sum">
+  <span>{{ t("{sold} / {total} position-days").format(sold=summary.sold, total=summary.total) }}</span>
+  <span>{{ t("Expected") }} <b>{{ summary.upcoming|money }}</b></span>
+  <span>{{ t("Waiting for your answer") }} <b>{% set n = t("{n} waiting").format(n=summary.pending) %}{% if session.role == "admin" %}<a href="/inbox">{{ n }}</a>{% else %}{{ n }}{% endif %}</b></span>
+</p>
+{% if rows %}{{ sales(rows, days, hours_text, week) }}{% endif %}
+<h2>{{ t("Orders") }}</h2>
+{% if runs %}
+{% set k = cols(t("Number"), t("Status"), t("Advertiser"), t("Kind"), t("Dates"), Col(t("You receive"), true)) %}
+{% call table(k) %}
+  {% for r in runs %}
+  <tr>
+    {%- call td(k[0]) %}{% if session.role == "admin" %}<a href="/inbox/{{ r.io_id }}">{{ r.number }}</a>{% else %}{{ r.number }}{% endif %}{% endcall %}
+    {%- call td(k[1]) %}<span class="tag">{% if r.status == "pending" %}{{ t("Waiting for your answer") }} · {{ time_left(r.expires_at - now) }}{% else %}{{ t("Accepted") }}{% endif %}</span>{% endcall %}
+    {{- td(k[2], r.advertiser) }}
+    {%- call td(k[3]) %}{{ swatch(r.daypart.color) }} {{ r.daypart.name }}{% endcall %}
+    {%- call td(k[4]) %}{{ day(r.first, days) }}{% if r.last != r.first %}〜{{ day(r.last, days) }}{% endif %}<small>{{ t("{n} days").format(n=r.dates|length) }}{% if r.hours %} × {{ t("{h} h").format(h=r.hours|max) }}{% endif %}</small>{% endcall %}
+    {{- td(k[5], r.share|money) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}
+<p>{{ t("Nothing sold or waiting in the next 30 days.") }}</p>
+{% endif %}
+<h2 id="timetable">{{ t("Sales timetable") }}</h2>
+<p>{{ t("Pick a kind and drag across the hours to paint it. Unpainted hours play your Programme.") }}</p>
+{% if frozen %}<p class="hint">{{ t("Edits don't reach days already sold.") }}</p>{% endif %}
+{% set days = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<div class="timetable">
+  <div class="palette">
+    {% for d in dayparts %}
+    <button type="button" class="pick" data-kind="{{ d.id }}" data-color="{{ d.color }}" data-name="{{ d.name }}" aria-pressed="false">
+      {{ swatch(d.color) }}
+      <span><b>{{ d.name }}</b>
+        <small>{{ t("Not on sale") if d.closed or d.positions is none else t("For sale") }}
+          {%- if d.price_day %} · {{ t("{price}/day").format(price=d.price_day|money) }}{% endif %}
+          {%- if d.price_week %} · {{ t("{price}/week").format(price=d.price_week|money) }}{% endif %}
+          {%- if d.price_month %} · {{ t("{price}/month").format(price=d.price_month|money) }}{% endif %} · {{ shared(d, slot.placement == "screen") }}</small>
+</span>
+    </button>
+    {% call panel("edit-" ~ d.id, t("Edit {name}").format(name=d.name)) %}
+      <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}">{{ kind_fields(d) }}<button>{{ t("Save") }}</button></form>
+      <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}/{{ 'reopen' if d.closed else 'close' }}"><button class="plain">{{ t("Reopen") if d.closed else t("Stop selling") }}</button></form>
+      <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}/remove"><button class="plain">{{ t("Remove") }}</button></form>
+    {% endcall %}
+    {% endfor %}
+    <button type="button" class="pick" data-kind="" data-color="" data-name="{{ t('No sale') }}" aria-pressed="false">
+      {{ swatch() }}<span><b>{{ t("No sale") }}</b></span>
+    </button>
+    {% call panel("new-kind", t("+ New kind"), kf) %}
+      <form method="post" action="/slots/{{ slot.id }}/dayparts">{{ kind_fields(kf or {}) }}<button>{{ t("Add") }}</button></form>
+    {% endcall %}
+  </div>
+  <form method="post" action="/slots/{{ slot.id }}/timetable" class="grid">
+    {% call(wd, h) week_grid(days=days) %}{% set k = byid.get(week.get((wd, h))) %}<button type="button" data-cell="{{ wd }}-{{ h }}" data-at="{{ days[wd] }} {{ h }}:00" aria-label="{{ days[wd] }} {{ h }}:00, {{ k.name if k else t('No sale') }}"{% if k %} style="background-color:{{ k.color }}"{% endif %}></button><input type="hidden" name="c-{{ wd }}-{{ h }}" value="{{ k.id if k }}">{% endcall %}
+    <p class="save"><button>{{ t("Save") }}</button> <span class="unsaved" role="status" hidden>{{ t("Unsaved changes") }}</span> <button type="button" class="plain unsaved" data-undo hidden>{{ t("Undo") }}</button></p>
+  </form>
+</div>
+{% call panel("copy", t("Copy these kinds and timetable to my other slots")) %}
+  {% if replaced %}<p>{{ t("This slot's kinds and sales timetable will replace those of:") }}</p>
+  <ul>{% for n in replaced %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  {% if skipped %}<p>{{ t("Left as they are, because a kind is on sale:") }}</p>
+  <ul>{% for n in skipped %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  {% if replaced %}<form method="post" action="/slots/{{ slot.id }}/timetable/copy"><button>{{ t("Copy to my other slots") }}</button></form>
+  {% elif not skipped %}<p>{{ t("You have no other slots.") }}</p>{% endif %}
+{% endcall %}
+{% endblock %}
+{% block scripts %}<script src="/static/timetable.js" defer></script>{% endblock %}

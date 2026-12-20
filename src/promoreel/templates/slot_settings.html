@@ -1,0 +1,76 @@
+{% extends "_slot.html" %}
+{% from "components/remove.html" import remove %}
+{% from "_terms.html" import fields with context %}
+{% from "components/part.html" import part %}
+{% from "components/alert.html" import alert %}
+{% block tab %}
+{% set admin = session.role == "admin" %}
+<form method="post" action="/slots/{{ slot.id }}">
+{{ fields(f, false) }}
+<button>{{ t("Save") }}</button>
+</form>
+{% call part("type", t("Type")) %}<div>
+  {% if admin and not type_locked %}
+  <form method="post" action="/slots/{{ slot.id }}/placement">
+  <select name="placement" aria-labelledby="type">
+    <option value="screen"{% if slot.placement == "screen" %} selected{% endif %}>{{ t("Screen") }}</option>
+    <option value="page"{% if slot.placement == "page" %} selected{% endif %}>{{ t("Web page") }}</option>
+  </select>
+  <button>{{ t("Change type") }}</button>
+  </form>
+  {% else %}
+  <p>{{ t("Screen") if slot.placement == "screen" else t("Web page") }}</p>
+  {% if type_locked %}<p class="hint">{{ t(type_locked) }}</p>{% endif %}
+  {% endif %}
+</div>{% endcall %}
+{% if slot.placement == "screen" %}
+{% set paired = screens|selectattr("2")|list %}{% if paired %}
+{% call part("addresses", t("Allowed addresses")) %}<div>
+  {% for id, name, at, seen, online, _ in paired %}{% set a = addresses[id] %}{% set net = "/slots/" ~ slot.id ~ "/screens/" ~ id ~ "/networks" %}
+  <div class="line">
+    <p><b>{{ name }}</b> <span class="quiet">{{ id|screen_id }}</span></p>
+    <p>{{ t("Last address") }} {{ a.last_ip or t("Never") }}{% if not a.networks %} · {{ t("Any address may connect.") }}{% endif %}</p>
+    {% if a.networks %}<ul>{% for n in a.networks %}<li>{{ n }}{% if admin %} {% call remove(net ~ "/remove", t("Remove"), t("Remove {network} from the allowed addresses?").format(network=n)) %}<input type="hidden" name="network" value="{{ n }}">{% endcall %}{% endif %}</li>{% endfor %}</ul>
+    <p class="hint">{{ t("Other addresses get no updates; the screen keeps playing.") }}</p>{% endif %}
+    {% for ip, last, tries in a.refused %}<p class="error">{{ t("Refused {ip} at {at} ({n} tries)").format(ip=ip, at=last.strftime("%Y-%m-%d %H:%M"), n=tries) }}{% if admin %} <form method="post" action="{{ net }}"><input type="hidden" name="network" value="{{ ip }}"><button>{{ t("Allow") }}</button></form>{% endif %}</p>{% endfor %}
+    {% if admin %}
+    <form method="post" action="{{ net }}"><label>{{ t("Address or range") }} <input name="network" required maxlength="100" placeholder="203.0.113.0/24"></label><button>{{ t("Add") }}</button></form>
+    {% if a.last_ip and a.last_ip not in a.networks %}<form method="post" action="{{ net }}"><input type="hidden" name="network" value="{{ a.last_ip }}"><button class="plain">{{ t("Allow current address") }}</button></form>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>{% endcall %}
+{% endif %}
+{% else %}
+{% call part("snippet", t("Page snippet")) %}<div>
+  <p>{{ t("Paste this where this slot should appear on your page.") }}</p>
+  <pre>{{ snippet }}</pre>
+</div>{% endcall %}
+{% set here = 'hx-target="closest section" hx-select="section[aria-labelledby=sites]" hx-swap="outerMorph"' %}
+{% call part("sites", t("Sites")) %}<div>
+  {{ alert(sites_error) }}
+  {% if not plays %}<p>{{ t("This slot plays nowhere until a site is ticked and verified.") }}</p>{% endif %}
+  <form method="post" action="/slots/{{ slot.id }}/sites" hx-post="/slots/{{ slot.id }}/sites" {{ here | safe }}>
+    {% for s in org_sites %}<p><label><input type="checkbox" name="site" value="{{ s.id }}"{% if s.id in ticked %} checked{% endif %}{% if not admin %} disabled{% endif %}> {{ s.host|host }}</label>{% if not s.verified_at and not is_test(s.host) %} <a class="quiet" href="/settings/sites#{{ s.host }}">{{ t("not verified") }}</a>{% endif %}</p>{% endfor %}
+    {% if admin %}<button>{{ t("Save") }}</button>{% endif %}
+  </form>
+  {% if refused %}
+  <h3>{{ t("Refused") }}</h3>
+  {% for origin, last, n in refused %}
+  {% set line %}<span>{{ origin }}</span> <span class="quiet">{{ last.strftime("%m/%d %H:%M") }} · {{ t("{n} times").format(n=n) }}</span>{% endset %}
+  {% if admin and origin_host(origin) and origin_host(origin) not in known %}
+  <form method="post" action="/slots/{{ slot.id }}/sites/refused" hx-post="/slots/{{ slot.id }}/sites/refused" hx-disable="find button" {{ here | safe }}><input type="hidden" name="origin" value="{{ origin }}">{{ line }} <button>{{ t("Add and verify") }}</button></form>
+  {% else %}<p>{{ line }}</p>{% endif %}
+  {% endfor %}
+  {% endif %}
+</div>{% endcall %}
+{% endif %}
+{% if slot.placement == "screen" %}{% call part("news", t("News")) %}<div>
+  <p>{{ t("The News widget shows this feed's headlines and descriptions.") }}</p>
+  {% if admin %}<form method="post" action="/slots/{{ slot.id }}/news"><label>{{ t("Feed address (RSS)") }} <input name="url" type="url" value="{{ news_url or "" }}" maxlength="500" placeholder="https://"></label><button>{{ t("Save") }}</button></form>
+  {%- elif news_url %}<p>{{ news_url }}</p>{% endif %}
+</div>{% endcall %}{% endif %}
+{% if admin and slot.status != "ended" %}
+{{ remove("/slots/" ~ slot.id ~ "/end", t("End this slot"), t("End this slot? It leaves booking and your list, and its screens are unpaired. It can't be undone.")) }}
+{% endif %}
+{% endblock %}

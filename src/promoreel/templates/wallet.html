@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "components/remove.html" import remove %}
+{% from "_ledger.html" import stagebar with context %}
+{% from "_ios.html" import status with context %}
+{% block title %}{{ t("Wallet") }} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Wallet") }}</h1>
+{% if cards %}
+<div class="card-line">
+<form method="post" action="/wallet/card">
+  <p>{{ t("Card") }}: {{ card.brand|upper ~ " ••••" ~ card.last4 if card else t("none yet") }}
+  {% if session.role == "admin" %}<button{% if card %} class="plain"{% endif %}>{{ t("Change card") if card else t("Add a card") }}</button>{% endif %}</p>
+</form>
+{% if card and session.role == "admin" %}
+{{ remove("/wallet/card/remove", t("Remove the card"), t("Remove the card? You can add one again any time.")) }}
+{% endif %}
+</div>
+{% endif %}
+{#- held, being checked, spent and refunded add up to what the IOs held -#}
+<div class="stages">
+  <div class="stage{{ " zero" if not money.held }}">
+    <h2>{{ t("Held for IOs") }}</h2>
+    <b>{{ money.held|money }}</b>
+    <small>{{ t("1 IO") if money.n_held == 1 else t("{n} IOs").format(n=money.n_held) }}</small>
+  </div>
+  <div class="stage{{ " zero" if not money.review }}">
+    <h2>{{ t("Being checked") }}</h2>
+    <b>{{ money.review|money }}</b>
+    {% if money.review %}<small>{{ t("Refund known after the check") if money.refund_unknown else t("of which refund due {amount}").format(amount=money.refund_due|money) }}</small>{% endif %}
+    <small>{{ t("1 day being checked") if money.n_review == 1 else t("{n} days being checked").format(n=money.n_review) }}</small>
+  </div>
+  <div class="stage{{ " zero" if not money.spent }}">
+    <h2>{{ t("Spent") }}</h2>
+    <b>{{ money.spent|money }}</b>
+    <small>{{ t("1 day settled") if money.n_spent == 1 else t("{n} days settled").format(n=money.n_spent) }}</small>
+  </div>
+  <div class="stage{{ " zero" if not money.refunded }}">
+    <h2>{{ t("Refunded so far") }}</h2>
+    <b>{{ money.refunded|money }}</b>
+    <small>{{ t("1 IO") if money.n_refunded == 1 else t("{n} IOs").format(n=money.n_refunded) }}</small>
+  </div>
+</div>
+{% if rows %}
+{% set k = cols(t("Number"), t("Owner"), t("Slot") ~ " · " ~ t("Dates"), t("Status"), Col(t("Held for an IO"), true), Col(t("Spent"), true), Col(t("Refund"), true)) %}
+{% call table(k) %}
+  {% for r in rows %}
+  {% set m = r.money %}
+  <tr>
+    {%- call td(k[0]) %}<a href="/ios/{{ r.io_id }}">{{ r.number }}</a>{% endcall %}
+    {{- td(k[1], r.owner) }}
+    {%- call td(k[2]) %}{{ r.slots|join(", ") }}{% if r.first %}<small>{{ r.first|mdw }}{% if r.last != r.first %}〜{{ r.last|mdw }}{% endif %}</small>{% endif %}{% endcall %}
+    {%- call td(k[3]) %}{{ status(r.state, true) }}{{ stagebar([("settled", r.n_days.settled), ("review", r.n_days.review), ("upcoming", r.n_days.waiting)]) }}{% endcall %}
+    {{- td(k[4], m.held|money) }}{{ td(k[5], m.spent|money) }}{{ td(k[6], m.refunded|money) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% endif %}
+{% endblock %}

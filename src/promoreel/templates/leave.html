@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Leave") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Leave") }}</h1>
+<ul>
+  <li>{{ t("New bookings stop now, and IOs waiting for an answer close.") }}</li>
+  <li>{{ t("Booked days run to their end. Your pages stay open to read.") }}</li>
+  <li>{{ t("After at least 14 days, once nothing is open, it closes: sign-ins, names and emails, the saved card, screens and the QR-scan key are removed.") }}</li>
+  <li>{{ t("IOs, charges, payouts and reports are kept for 7 years.") }} <a href="/help#account">{{ t("Help") }}</a></li>
+</ul>
+<p>{{ t("You can stay until it closes.") }}</p>
+<form method="post" action="/org/leave"><button>{{ t("Leave") }}</button></form>
+{% endblock %}

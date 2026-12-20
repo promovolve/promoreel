@@ -1,0 +1,4 @@
+{#- What an action just did, one line each, from the transactions the page was sent to. -#}
+{% macro done(lines) -%}
+{% for line in lines %}<p class="notice" role="status">{{ line }}</p>{% endfor %}
+{%- endmacro %}

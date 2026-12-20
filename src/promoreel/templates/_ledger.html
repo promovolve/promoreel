@@ -1,0 +1,2 @@
+{#- days by stage as a bar: (class, count) pairs; decoration, the words beside it carry it -#}
+{% macro stagebar(parts) %}{% if parts|selectattr(1)|list|length > 1 %}<span class="stagebar" aria-hidden="true">{% for cls, k in parts if k %}<i class="{{ cls }}" style="flex-grow: {{ k }}"></i>{% endfor %}</span>{% endif %}{% endmacro %}

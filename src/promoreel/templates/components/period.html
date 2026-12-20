@@ -1,0 +1,2 @@
+{#- A length in words: "1 day", "4 weeks", "3 months". -#}
+{% macro period(k, n) %}{% if k == "day" %}{% if n == 1 %}{{ t("1 day") }}{% else %}{{ t("{n} days").format(n=n) }}{% endif %}{% elif k == "week" %}{% if n == 1 %}{{ t("1 week") }}{% else %}{{ t("{n} weeks").format(n=n) }}{% endif %}{% else %}{% if n == 1 %}{{ t("1 month") }}{% else %}{{ t("{n} months").format(n=n) }}{% endif %}{% endif %}{% endmacro %}

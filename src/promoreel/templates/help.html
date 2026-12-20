@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Help") }} · {{ site }}{% endblock %}
+{#- Help for the side you are on, in your language (help/<side>.<lang>.html): its contents,
+    then a numbered chapter per screen -#}
+{% macro toc(items) %}<nav class="toc" aria-label="{{ t('Contents') }}"><ol>{% for id, text in items %}<li><a href="#{{ id }}">{{ text }}</a></li>{% endfor %}</ol></nav>{% endmacro %}
+{% block main %}
+{% set side = session.side %}
+<div class="head help-head">
+  <h1>{{ t("Help") }} <span class="quiet">{{ t(side|side_label) }}</span></h1>
+  {% if back %}<a class="button plain" href="{{ back }}">{{ t("Close") }}</a>{% endif %}
+</div>
+<div class="help">
+{% include "help/" ~ side ~ "." ~ locale ~ ".html" %}
+</div>
+{% endblock %}

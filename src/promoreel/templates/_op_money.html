@@ -1,0 +1,5 @@
+{% macro subnav(current) %}
+<nav class="subnav" aria-label="{{ t('Money') }}">
+  {% for href, label in [("/op/money/review", t("Under-delivered days")), ("/op/money/settings", t("Settings"))] %}<a href="{{ href }}"{% if href == current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endmacro %}

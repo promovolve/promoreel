@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% from "components/part.html" import part %}
+{% from "_items.html" import poster with context %}
+{% block title %}{{ t("Notices") }} · {{ site }}{% endblock %}
+{% block main %}
+{#- A board's fields, one per {name} staff type; a refused save keeps what was typed (`typed`). -#}
+<h1>{{ t("Notices") }}</h1>
+{{ alert(error) }}
+{% for b in boards %}
+{% set mine = typed[1] if typed and typed[0] == b.ad_id else none %}
+{% call part("b-" ~ b.ad_id, b.name) %}
+  <div class="board">{{ poster(media_url(b.video_url) if b.video_url else "") }}
+  <form method="post" action="/notices/{{ b.ad_id }}">
+    {% for name, value in b.fields %}
+    <label>{{ name }}<textarea name="v:{{ name }}" rows="2" maxlength="{{ max }}">{{ mine.get(name, "") if mine is not none else value }}</textarea></label>
+    {% endfor %}
+    <button>{{ t("Save") }}</button>
+  </form></div>
+{% endcall %}
+{% else %}
+<p>{{ t("When a playlist has a video with {names} in it, its text is changed here.") }}</p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,94 @@
+{#- The advertiser's help. Chapter ids match advertiser.ja.html (a test checks). A chapter per screen; help
+    opens at the chapter of the screen you are on (_CHAPTERS in pages.py) -#}
+{{ toc([("intro", "Getting started"), ("ads", "Creatives"), ("book", "Book"), ("ios", "IOs"), ("wallet", "Wallet"), ("account", "Organisation"), ("trouble", "When something goes wrong")]) }}
+
+<section id="intro"><h2>Getting started</h2>
+<p>On {{ site }} you book the ad space of owners' screens and web pages (slots) and play your ads there. A booking goes to the owner as an IO; once accepted, the airing is confirmed. You pay by card, and days that air short are refunded.</p>
+<h3>How it goes</h3>
+<ol>
+  <li><b>Add a card</b>: on Wallet; an admin adds it on Stripe's page.</li>
+  <li><b>Book</b>: under Book, open a place and press the month you want.</li>
+  <li><b>Choose your usual ad</b>: make it under Creatives, press <kbd>Make it bookable</kbd>, then pick it in the draft. The owner checks it.</li>
+  <li><b>Send</b>: check the draft and send it; its amount is held on your card.</li>
+  <li><b>Airing and settlement</b>: once the owner accepts, the airing is confirmed, and each day that airs is settled.</li>
+</ol>
+<h3>The menu</h3>
+<p>The menu on the left (<kbd>Menu</kbd> on a tablet held upright) lists the advertiser's screens; a number is how many need you. At the bottom are your organisation and email, <kbd>Organisation</kbd> (admins only), the language and <kbd>Sign out</kbd>. An organisation that is an owner too switches between <kbd>Advertiser</kbd> and <kbd>Owner</kbd> there.</p>
+<p>Overview leads with what is held for your IOs. Under it are what needs you, the ads on air, and IOs waiting for the owner's answer.</p>
+<h3>Terms</h3>
+<dl class="terms">
+  <dt>IO</dt><dd>An insertion order: your request to an owner to air your ads. Accepting it makes the deal.</dd>
+  <dt>Line</dt><dd>One row of an IO: a slot, kind, period and amount.</dd>
+  <dt>Slot</dt><dd>Where ads play: screens at one venue or more, or one place on a web page.</dd>
+  <dt>Kind</dt><dd>A band of hours of a slot, with its own hours and prices.</dd>
+  <dt>How often</dt><dd>The fewest times an hour your ad plays on a screen. With fewer other advertisers, or ads shorter than 30 seconds, it plays more.</dd>
+  <dt>Delivered</dt><dd>The share of what you bought that actually aired. A day under 95% is checked by the operator, who refunds the shortfall.</dd>
+</dl></section>
+
+<section id="ads"><h2>Creatives</h2>
+<p>A creative is a video with layers such as a QR code or questions on it. <kbd>New creative</kbd> in the list opens the editor.</p>
+{% include "help/_editor.en.html" %}
+<h3>Saving and versions</h3>
+<ul>
+  <li><b>Make it bookable</b>: pressing <kbd>Make it bookable</kbd> opens what bookings will play; pressing it there again makes it bookable. Making a version costs nothing and sends nothing to an owner.</li>
+  <li>Your edits save themselves a moment after you stop. Saving makes no version. The bar above says Saving… and Saved automatically.</li>
+  <li>A version made with <kbd>Make it bookable</kbd> is fixed, and bookings play it. After you edit, the button reads <kbd>Make a new version</kbd>, and edits reach bookings only once you make it; the bar above says which version bookings play.</li>
+</ul>
+<p>In the list a creative is <kbd>In progress</kbd>, <kbd>Bookable</kbd> or <kbd>Changed since this version</kbd>. <kbd>Delete</kbd> removes one in progress for good.</p>
+</section>
+
+<section id="book"><h2>Book</h2>
+<p>Open a place, or press <kbd>All venues</kbd>. Each kind shows its hours, how often it plays and a price for each period. Switch periods with <kbd>Month</kbd>, <kbd>Week</kbd> and <kbd>Day</kbd>, and move the dates with <kbd>First day</kbd>.</p>
+<ul>
+  <li>Press a price to put it in your draft for that owner. You stay on the page, and the period reads In your application.</li>
+  <li>A period marked Full is taken.</li>
+</ul>
+<p>There is one draft per owner, and nothing is held until you send it. <kbd>Review and send</kbd> at the top opens it, to choose your usual ad and, if you like, a coupon or survey.</p></section>
+
+<section id="ios"><h2>IOs</h2>
+<p>What you haven't sent yet comes first, then what you have sent. <kbd>Review and send</kbd> opens a draft.</p>
+<h3>Send</h3>
+<ol>
+  <li>Open the draft and check its lines. <kbd>Remove</kbd> a line you don't want; <kbd>Book another slot</kbd> adds more.</li>
+  <li>If it asks for your usual ad, press <kbd>Use this ad</kbd>. It runs on any day you set nothing else. <kbd>Change the ad</kbd> swaps it before you send.</li>
+  <li>Enter its <b>name</b> (required), <b>reference</b>, <b>memo</b> and the ad's <b>values</b>.</li>
+  <li>Press <kbd>Send and hold …</kbd>. The total is held on your card until the owner answers.</li>
+</ol>
+<h3>Waiting for the answer</h3>
+<p>The owner has a deadline. If it declines, or doesn't answer in time, the hold on your card is released. A reason for declining shows on the IO.</p>
+<h3>Withdraw</h3>
+<p>While it waits for an answer, <kbd>Withdraw</kbd> takes an IO back and releases the hold on your card. After acceptance you can withdraw it only if the owner changed a value, and only until it starts; the days not yet aired are then refunded to your card.</p>
+<h3>Once accepted</h3>
+<p>The top of the IO shows how far it has got: accepted → aired → settled. You can see each day's delivery, views, scans, coupon uses and survey answers; lines and answers download as CSV.</p>
+<p>An owner can let you schedule your own ads. <b>Schedule</b> then shows on the IO: in its calendar, a weekday heading sets that day's ad for every week and a date sets one day. Choose several and they take turns. The ad you booked with plays on the other days.</p>
+<p>A screen day under 95% delivered is checked by the operator, who sets the refund; the refund due is known after the check. If the operator cancels a line, the date, reason and refund show.</p></section>
+
+<section id="wallet"><h2>Wallet</h2>
+<p>Your card shows at the top; an admin adds or changes it on Stripe's page.</p>
+<dl class="terms">
+  <dt>Held for IOs</dt><dd>Held for the IOs you have sent, including days not aired yet.</dd>
+  <dt>Being checked</dt><dd>Screen days that aired short. The operator checks them and refunds the shortfall.</dd>
+  <dt>Spent</dt><dd>Days aired and settled.</dd>
+  <dt>Refunded so far</dt><dd>What has come back to your card.</dd>
+</dl>
+<p>The table lists each IO's held amount, refund and days.</p></section>
+
+<section id="account"><h2>Organisation</h2>
+<p><kbd>Invite a member</kbd> makes an invitation link to send (admins only); it works once, for 24 hours. Members are admins or members; only admins use Organisation.</p>
+<p>To sell slots as an owner too, press <kbd>Ask to also be an owner</kbd>. Once the operator approves, you switch sides at the bottom of the menu.</p>
+<h3>Leaving</h3>
+<p><kbd>Leave</kbd> at the foot of Organisation (admins only) stops new bookings at once; booked days run to their end, and your pages stay open to read. After at least 14 days, once nothing is open, the organisation closes: members' sign-ins, names and emails, the saved card and the library are removed. IOs, charges and reports are kept for 7 years. Until it closes, <kbd>Stay</kbd> at the top of the page undoes it.</p></section>
+
+<section id="trouble"><h2>When something goes wrong</h2>
+<ul>
+  <li><b>"Your card was declined."</b>: change the card on Wallet, then send again.</li>
+  <li><b>"The first day must be after today."</b>: today can't be booked.</li>
+  <li><b>"… is full on …"</b>: another advertiser bought it first; change the dates or the slot.</li>
+  <li><b>"That month was just taken."</b>: another advertiser bought it first; pick another month.</li>
+  <li><b>"This IO can't be withdrawn now."</b>: an accepted IO can be withdrawn only if the owner changed a value, and only until it starts.</li>
+  <li><b>A day stays Being checked</b>: it waits for the operator; the refund is known after the check.</li>
+  <li><b>"The server couldn't be reached…"</b>, <b>"The server didn't take it…"</b> (in the editor): it isn't saved, but your work is still on screen. Check the connection; autosave tries again a little later (<kbd>Try again</kbd> when making a version).</li>
+  <li><b>"Your sign-in has ended…"</b> (in the editor): keep the editor open and sign in again in another tab; autosave tries again a little later (<kbd>Try again</kbd> when making a version).</li>
+  <li><b>"This creative's project couldn't be opened, so it wasn't changed."</b>: its saved design can't be read. Go back to Creatives and make it again as a new creative.</li>
+  <li><b>"No access"</b>: the page says why, and what opens it.</li>
+</ul></section>

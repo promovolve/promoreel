@@ -1,0 +1,19 @@
+{#- A results table: `columns` from cols(...) (a label, or Col(label, num, cls)); the rows are the
+    call block, each cell a td(). An action column (cls "act") keeps its heading for a screen
+    reader only. -#}
+{% macro table(columns, cls="", label=none) -%}
+<table class="results{% if cls %} {{ cls }}{% endif %}"{% if label %} aria-label="{{ label }}"{% endif %}>
+  <thead><tr>
+    {%- for c in columns %}{% set k = (['num'] if c.num else []) + [c.cls] %}<th scope="col"{% if k|select|list %} class="{{ k|select|join(' ') }}"{% endif %}>{% if 'act' in c.cls.split() and c.label %}<span class="sr">{{ c.label }}</span>{% else %}{{ c.label }}{% endif %}</th>{% endfor -%}
+  </tr></thead>
+  {{ caller() }}
+</table>
+{%- endmacro %}
+
+{#- One cell: the value, or the call block; labelled with its column's heading for the stacked layout. -#}
+{% macro td(col, value=none, cls="", span=none) -%}
+{% set k = (['num'] if col.num else []) + [col.cls, cls] -%}
+<td{% if k|select|list %} class="{{ k|select|join(' ') }}"{% endif %} data-label="{{ col.label }}"{% if span %} colspan="{{ span }}"{% endif %}>
+  {{- value if value is not none else caller() if caller is defined else "" -}}
+</td>
+{%- endmacro %}

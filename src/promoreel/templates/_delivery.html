@@ -1,0 +1,13 @@
+{% from "components/table.html" import table, td %}
+{% macro web(w) %}
+<p>{{ t("Hours with traffic: {n} of {m}").format(n=w.hours_with_traffic, m=w.bought_hours) }} · {{ t("Views outside bought hours: {n}").format(n=w.outside_hours) }}</p>
+{% if w.hours %}
+{% set k = cols(t("Day"), t("Hour"), Col(t("2-second views"), true), Col(t("First-frame impressions"), true), "") %}
+{% call table(k) %}
+  {% for h in w.hours %}
+  <tr>{{ td(k[0], h.day) }}{{ td(k[1], "%02d:00"|format(h.hour)) }}{{ td(k[2], h.views) }}{{ td(k[3], h.impressions) }}
+    {%- call td(k[4]) %}{% if not h.views %}<strong>{{ t("No views") }}</strong>{% endif %}{% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% endif %}
+{% endmacro %}

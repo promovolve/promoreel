@@ -1,0 +1,235 @@
+# Promoreel on a three-pod ohra cluster on Docker Desktop: FastAPI on every pod, slots, sign-in
+# challenges and client addresses spread over the pods by cluster sharding, one Postgres every pod
+# reaches. Copied from ohra's examples/k8s/carts.yaml. Run with dev/k8s.sh, see docs/k8s-trial.md.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: promoreel-postgres
+stringData:
+  password: promoreel-trial-only   # a local trial's; use your own secret outside a local cluster
+  app-password: promoreel-app-trial-only   # the app's role, promoreel
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: promoreel-db-init
+data:
+  01-role.sh: |   # runs once, on an empty volume: the app's role owns the database, and is no superuser
+    psql -v ON_ERROR_STOP=1 -v pw="$PROMOREEL_DB_PASSWORD" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+    create role promoreel login password :'pw' nosuperuser nocreatedb nocreaterole;
+    alter database promoreel owner to promoreel;
+    alter schema public owner to promoreel;
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: promoreel
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: promoreel-postgres
+                  key: password
+            - name: PROMOREEL_DB_PASSWORD   # for 01-role.sh
+              valueFrom:
+                secretKeyRef:
+                  name: promoreel-postgres
+                  key: app-password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata   # a subdirectory: the volume's root is not empty
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "promoreel"]
+            periodSeconds: 5
+      volumes:
+        - name: init
+          configMap:
+            name: promoreel-db-init
+  volumeClaimTemplates:          # Docker Desktop's default storage class provides it; it outlives the pods
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: promoreel
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: promoreel-pod-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: promoreel-pod-reader
+subjects:
+  - kind: ServiceAccount
+    name: promoreel
+roleRef:
+  kind: Role
+  name: promoreel-pod-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: promoreel
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: promoreel            # what KubernetesApiServiceDiscovery looks up: app=<service_name>
+  template:
+    metadata:
+      labels:
+        app: promoreel
+    spec:
+      serviceAccountName: promoreel
+      terminationGracePeriodSeconds: 30   # room for uvicorn to drain, then the entities to hand off and the pod to leave
+      securityContext:          # the image's uid; nothing below writes outside the two emptyDirs
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres   # the store's pool would give up after 30 s and the pod would restart
+          image: postgres:17
+          command: ["sh", "-c", "until pg_isready -h postgres -U postgres -d promoreel; do sleep 1; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      containers:
+        - name: promoreel
+          image: promoreel:dev
+          imagePullPolicy: Never    # loaded onto the node by dev/k8s.sh image
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp               # a library's scratch space; nothing of ours writes here
+              mountPath: /tmp
+            - name: media             # PROMOREEL_MEDIA_DIR's default, under WORKDIR /app; R2 holds the files
+              mountPath: /app/media
+            - name: cluster-tls       # runtime.TLS_DIR: the pods' shared certificate, for port 2551
+              mountPath: /var/run/secrets/promoreel-cluster-tls
+              readOnly: true
+          ports:
+            - name: http
+              containerPort: 8140
+            - name: remoting
+              containerPort: 2551
+            - name: management        # the bootstrap's port_name
+              containerPort: 7626
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: PROMOREEL_CLUSTER
+              value: k8s
+            - name: PROMOREEL_ORIGIN    # passkeys' relying party: WebAuthn works over http only on localhost
+              value: http://localhost:8150
+            - name: PROMOREEL_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: promoreel-postgres
+                  key: app-password
+            - name: PROMOREEL_DATABASE_URL   # the role that owns the database, not the superuser
+              value: postgresql://promoreel:$(PROMOREEL_DB_PASSWORD)@postgres:5432/promoreel
+          envFrom:
+            - secretRef:
+                name: promoreel-r2      # the five PROMOREEL_R2_*: dev/k8s.sh secret
+            - secretRef:
+                name: promoreel-stripe  # PROMOREEL_STRIPE_SECRET_KEY, a test key: dev/k8s.sh stripe
+                optional: true        # without it, no cards
+            - secretRef:
+                name: promoreel-setup   # PROMOREEL_SETUP_TOKEN, one code for every pod's /setup
+                optional: true        # only a database not set up yet needs it
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: management
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /alive
+              port: management
+            periodSeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: media
+          emptyDir: {}
+        - name: cluster-tls           # dev/cluster-tls.sh makes it; without it the pod doesn't start
+          secret:
+            secretName: promoreel-cluster-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: promoreel
+spec:
+  type: LoadBalancer          # Docker Desktop publishes it on localhost:8150
+  externalTrafficPolicy: Local   # the client's address for the per-address limits; not on Docker Desktop, see docs/k8s-trial.md
+  selector:
+    app: promoreel
+  ports:
+    - name: http
+      port: 8150
+      targetPort: http

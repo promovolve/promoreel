@@ -1,0 +1,37 @@
+{% extends "_bare.html" if bare else "base.html" %}
+{% block title %}{{ t("Insertion orders") }} · {{ site }}{% endblock %}
+{% from "_nav.html" import count with context %}
+{% from "_ios.html" import status, answer_by with context %}
+{% from "components/alert.html" import note with context %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Insertion orders") }}</h1>
+<script type="module" src="/static/design/player.js"></script>
+{% block list %}
+{% if bare %}{{ count("inbox", pending_ios, true) }}{% endif %}
+{% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<div id="inbox">
+{% if nothing_else %}{% call note("status") %}{{ t("Nothing else is waiting.") }}{% endcall %}{% endif %}
+{% if ios %}
+{% set k = cols(t("Number"), t("Advertiser"), t("Name"), t("Status"), Col(t("Total"), true), Col(t("You receive"), true), t("Sent"), t("Expires")) %}
+{% call table(k) %}
+  {% for io, advertiser, total, share, lines, due, state in ios %}{% set own = io.advertiser_id == io.owner_org_id %}
+  <tr>
+    {%- call td(k[0]) %}<a href="/inbox/{{ io.id }}"{% if io.status == "pending" %} hx-get="/inbox/{{ io.id }}" hx-target="#inbox" hx-swap="outerHTML show:top showTarget:tr:has(+.review),#inbox>[role=status]"{% endif %}>{{ io.number }}</a>{% endcall %}
+    {{- td(k[1], advertiser) }}
+    {%- call td(k[2]) %}{{ io.name }}{% for l in lines %}<small>{{ l.slot_name }} · {{ l.daypart_name }} · {{ t("{m}/{d}").format(m=l.first_day.month, d=l.first_day.day) }} – {{ t("{m}/{d}").format(m=l.last_day.month, d=l.last_day.day) }}</small>{% endfor %}{% endcall %}
+    {{- td(k[3], status(state)) }}
+    {%- call td(k[4]) %}{% if not own %}{{ total|money }}{% endif %}{% endcall %}
+    {%- call td(k[5]) %}{% if not own and io.status in ("pending", "accepted") %}{{ share|money }}{% endif %}{% endcall %}
+    {%- call td(k[6]) %}{% if io.sent_at %}{{ (io.sent_at|local).strftime("%Y-%m-%d") }}{% endif %}{% endcall %}
+    {%- call td(k[7]) %}{% if io.status == "pending" and due %}{{ t("{wd} {m}/{d}").format(wd=wd[due.weekday()], m=due.month, d=due.day) }} {{ due.strftime("%H:%M") }}{% endif %}{% endcall %}</tr>
+  {% if open == io.id %}<tr class="review"><td colspan="8">{% set in_list = true %}<p class="verdict">{{ answer_by(io, tz, now, wd) }}</p>
+{% include "_review.html" %}</td></tr>{% endif %}
+  {% endfor %}
+{% endcall %}
+{% else %}
+<p>{{ t("No IOs yet.") }}</p>
+{% endif %}
+</div>
+{% endblock %}
+{% endblock %}

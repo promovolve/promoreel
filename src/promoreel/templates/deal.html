@@ -1,0 +1,221 @@
+{#- One IO for both sides once it is sent (`d`, a deal.Deal): title, status chain, verdict, what
+    was bought, results, money, the detail folded, then the actions. Each side's own blocks are
+    gated on `d.side`; the advertiser never sees the fee, the owner never the till or the advertiser's
+    money, an own IO has no money at all. The operator (`op`) sees what the two sides see between
+    them, in the third person, and none of their actions. While pending, the owner decides in
+    a panel beside the contract (`share`, `late`: the days acceptance now would cut, `f`: the
+    failed form). -#}
+{% extends "base.html" %}
+{% from "_ios.html" import time_left, answer_by, cut with context %}
+{% from "_delivery.html" import web with context %}
+{% from "components/period.html" import period with context %}
+{% from "components/table.html" import table, td %}
+{% from "components/part.html" import part %}
+{% from "components/figure.html" import figures %}
+{% from "components/alert.html" import alert, note with context %}
+{% from "components/done.html" import done %}
+{% from "components/remove.html" import remove %}
+{% block title %}{{ d.io.name or d.io.number }} · {{ site }}{% endblock %}
+{% from "components/day.html" import wday, md with context %}
+{% block main %}
+{% set io, advertiser, owner, op = d.io, d.side == "advertiser", d.side == "owner", d.side == "operator" %}
+{% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+{% set started = d.states|reject("eq", "scheduled")|list and io.status == "accepted" %}
+{% set screens = d.lines|selectattr("screens")|list %}
+{% set webs = d.report.lines|map(attribute="web")|select|list %}
+{% macro views_of(ws) %}{% set ns = namespace(n=0) %}{% for w in ws %}{% for h in w.hours %}{% set ns.n = ns.n + h.views %}{% endfor %}{% endfor %}{{ ns.n }}{% endmacro %}
+{#- the delivery figure of some lines: one day's %, else days in full of days measured -#}
+{% macro delivered(f, on) %}{% if not on %}{{ t("— (not on air yet)") }}{% elif not f.measured %}{{ t("— (not measured yet)") }}{% elif f.pct is not none %}{{ f.pct }}%{% else %}{{ t("{ok} of {n} days").format(ok=f.ok, n=f.measured) }}{% endif %}{% if on and f.review %}{{ t(", ") }}{% if f.review == 1 %}{{ t("1 day under review") }}{% else %}{{ t("{n} days under review").format(n=f.review) }}{% endif %}{% endif %}{% endmacro %}
+{% macro till_of(r, on) %}{% if not on %}{{ t("— (not on air yet)") }}{% elif r.scans and r.scans.amount is not none %}{{ r.scans.amount|money }}{% elif r.scans and r.scans.used %}{{ t("— (no amounts reported)") }}{% else %}{{ t("— (no coupon use)") }}{% endif %}{% endmacro %}
+
+<h1>{{ io.name or t("No. {number}").format(number=io.number) }}{% if owner %} · {{ d.advertiser }}{% elif op %} · {{ d.advertiser }} · {{ d.owner }}{% endif %}</h1>
+{% if io.name %}<p class="quiet">{{ t("No. {number}").format(number=io.number) }}</p>{% endif %}
+
+{#- the status chain: each step says done (✓), where it is now, or names what comes -#}
+{% if d.chain %}
+<ol class="chain" aria-label="{{ t("Status") }}">
+  {% for s in d.chain %}
+  <li{% if s.mark == "current" %} aria-current="step"{% elif s.mark == "next" %} class="next"{% endif %}>
+    {%- if s.key == "accepted" %}{{ t("Accepted ✓") }}
+    {%- elif s.key == "on_air" %}{% if s.mark == "done" %}{{ t("On air ✓") }}{% elif s.mark == "current" %}{{ t("On air: now") }}{% else %}{{ t("On air: scheduled") }}{% endif %}
+    {%- elif s.mark == "done" %}{{ t("Settled ✓") }}{% elif d.state == "review" %}{{ t("Settlement: under review") }}{% elif s.mark == "current" %}{{ t("Settlement: in progress") }}{% else %}{{ t("Settlement") }}{% endif -%}
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="chain"><b>{% if io.status == "pending" %}{{ t("Waiting for an answer") if advertiser else t("Waiting for your answer") if owner else t("Waiting for the owner's answer") }} · {{ time_left(io.expires_at - now) }}{% elif io.status == "withdrawn" %}{{ t("Withdrawn") }}{% elif io.status == "declined" %}{{ t("Declined") }}{% else %}{{ t("Expired") }}{% endif %}</b></p>
+{% endif %}
+
+{#- the verdict: one sentence for the state, then the headline figures -#}
+{% set say, m, rm = [], d.advertiser_money, d.owner_money %}
+{% set under = d.report.lines|map(attribute="delivery")|sum(start=[])|selectattr("under_review")|list %}
+{#- accepted (a line was booked): the card was charged and days are refunded; before, a hold -#}
+{% set back = (t("{amount} went back to {advertiser}.") if op else t("Refunded {amount}.") if d.lines|selectattr("booking_id")|first else t("The hold of {amount} on your card was released.")).format(amount=m.refunded|money, advertiser=d.advertiser) if m and m.refunded else none %}
+{% set n_in = d.states|select("eq", d.state)|list|length %}
+{% if io.status == "pending" %}{% set due = io.expires_at.astimezone(tz) %}{% set when = t("{day} {time}").format(day=wday(due.date(), wd), time=due.strftime("%H:%M")) %}
+  {% set _ = say.append(t("Waiting for {owner} to answer. Deadline {when}.").format(owner=d.owner, when=when) if not owner else answer_by(io, tz, now, wd)) %}
+{% elif io.status == "withdrawn" %}{% set on = wday(io.decided_at.astimezone(tz).date(), wd) %}
+  {% set _ = say.append(t("Withdrawn on {day}.").format(day=on) if advertiser else t("{advertiser} withdrew it on {day}.").format(advertiser=d.advertiser, day=on)) %}
+{% elif io.status == "declined" and owner %}{% set on = wday(io.decided_at.astimezone(tz).date(), wd) %}
+  {% set _ = say.append(t("Declined on {day}: {reason}").format(day=on, reason=t(io.decline_reason)) if io.decline_reason else t("Declined on {day}.").format(day=on)) %}
+{% elif io.status == "declined" %}
+  {% set _ = say.append(t("{owner} declined: {reason}.").format(owner=d.owner, reason=t(io.decline_reason)) if io.decline_reason else t("{owner} declined.").format(owner=d.owner)) %}
+{% elif io.status == "expired" %}
+  {% set _ = say.append(t("Cancelled: no answer came in time.") if not owner else t("Cancelled: you did not answer in time.")) %}
+{% elif d.lines|length > 1 and n_in < d.lines|length %}{% set kn = {"n": d.lines|length, "k": n_in} %}
+  {% if n_in == 1 %}{% set _ = say.append({"scheduled": t("1 of {n} lines is still to air."), "on_air": t("1 of {n} lines is on air."), "settling": t("1 of {n} lines is being settled."), "review": t("1 of {n} lines is under review.")}[d.state].format(**kn)) %}
+  {% else %}{% set _ = say.append({"scheduled": t("{k} of {n} lines are still to air."), "on_air": t("{k} of {n} lines are on air."), "settling": t("{k} of {n} lines are being settled."), "review": t("{k} of {n} lines are under review.")}[d.state].format(**kn)) %}{% endif %}
+{% elif d.state == "scheduled" %}
+  {% set _ = say.append(t("On air from {day}.").format(day=wday(d.span("scheduled")[0], wd))) %}
+{% elif d.state == "on_air" %}{% set s = d.span("on_air") %}
+  {% set _ = say.append(t("On air ({first}–{last}, day {n}).").format(first=md(s[0]), last=md(s[1]), n=(today - s[0]).days + 1)) %}
+{% elif d.state == "settled" and not d.own %}
+  {% set _ = say.append(t("Settled.")) %}
+  {% if m and m.refunded %}{% set _ = say.append(back if op else t("Refunded {amount}.").format(amount=m.refunded|money)) %}{% endif %}
+  {% if rm %}{% set _ = say.append((t("{owner} received {amount}.") if op else t("{amount} received; it is counted in Earnings.")).format(amount=rm.received|money, owner=d.owner)) %}{% endif %}
+{% elif d.span(d.state) %}{% set s = d.span(d.state) %}
+  {% set _ = say.append(t("Aired on {day}.").format(day=wday(s[0], wd)) if s[0] == s[1] else t("Aired on {first} – {last}.").format(first=wday(s[0], wd), last=wday(s[1], wd))) %}
+{% endif %}
+{% if back and io.status in ("withdrawn", "declined", "expired") %}{% set _ = say.append(back) %}{% endif %}
+{% if io.status == "accepted" and d.state == "settling" and n_in == d.lines|length %}{% set _ = say.append(t("Settling.")) %}{% endif %}
+{% if io.status == "accepted" and d.state == "review" %}
+  {% set _ = say.append(t("Delivery was {pct}%, so the operator is checking it.").format(pct=under[0].delivered_pct) if under|length == 1 else t("{n} days delivered under 95%, so the operator is checking them.").format(n=under|length) if under else t("The operator is checking delivery.")) %}
+{% endif %}
+{% if started %}
+  {% if screens and d.delivery.measured and d.state != "review" %}{% set _ = say.append(t("Delivery rate {pct}%.").format(pct=d.delivery.pct) if d.delivery.pct is not none else t("Delivered in full on {ok} of {n} days.").format(ok=d.delivery.ok, n=d.delivery.measured)) %}{% endif %}
+  {% if webs %}{% set v = views_of(webs)|int %}{% set _ = say.append(t("1 page view.") if v == 1 else t("{n} page views.").format(n=v)) %}{% endif %}
+  {% if owner and d.state == "review" %}{% set _ = say.append(t("What you receive is confirmed after review.")) %}{% else %}
+  {% set parts = [] %}
+  {% if m and m.refund_due %}{% set _ = parts.append(t("Refund due {amount}").format(amount=m.refund_due|money)) %}{% endif %}
+  {% set _ = parts.append(t("1 QR scan") if d.report.scans == 1 else t("{n} QR scans").format(n=d.report.scans)) %}
+  {% set _ = say.append(t("{list}.").format(list=parts|join(t(", ")))) %}
+  {% endif %}
+{% endif %}
+<p class="verdict">{{ say|join("" if locale == "ja" else " ") }}</p>
+{% if advertiser %}{% set off = d.schedules.values()|select|map(attribute="stopped")|map("dictsort")|sum(start=[])|map(attribute=1)|unique|list %}{% if off %}{% call note("advisory") %}{{ t("Stopped by the owner: {ads}").format(ads=off|join(t(", "))) }}{% endcall %}{% endif %}{% endif %}
+{% set shown = [] %}{% for l in d.lines %}{% set s = d.schedules.get(l.id) %}{% if s and (s.week or s.dates or s.stopped or (advertiser and s.allowed)) and (advertiser or (op and s.allowed)) or (s and owner) %}{% set _ = shown.append(l) %}{% endif %}{% endfor %}{#- the lines whose schedule is shown, below; a refused change says why there -#}
+{% set deciding = owner and io.status == "pending" %}
+{% if owner %}<script type="module" src="/static/design/player.js"></script>{% endif %}
+{% if deciding %}{% include "_review.html" %}
+{% else %}
+{% if not (op and kept.line) and not (advertiser and kept and kept.line in shown|map(attribute="id")|map("string")) %}{{ alert(error) }}{% endif %}{% if op %}{{ done(notices) }}{% endif %}
+{% include "_bought.html" %}
+{% endif %}
+
+{#- which ad plays when: the advertiser's, kept while its owner has it off; the operator reads
+    it; the owner lets the advertiser have it, and stops an ad -#}
+{% if shown %}{% include "_schedule.html" %}{% endif %}
+
+{#- results: once accepted; "—" says why a value is empty -#}
+{% if io.status == "accepted" %}
+{% call part("results", t("Results")) %}
+  <div>
+  {% call figures() %}
+    {% if screens %}<div><dt>{{ t("Delivery rate") if started and d.delivery.pct is not none else t("Delivered") }}</dt><dd>{{ delivered(d.delivery, started) }}</dd></div>{% endif %}
+    {% if webs %}<div><dt>{{ t("Page views") }}</dt><dd>{% if started %}{{ t("{n} ({k} of {m} bought hours)").format(n=views_of(webs), k=webs|sum(attribute="hours_with_traffic"), m=webs|sum(attribute="bought_hours")) }}{% else %}{{ t("— (not on air yet)") }}{% endif %}</dd></div>{% endif %}
+    <div><dt>{{ t("QR scans") }}</dt><dd>{% if not started %}{{ t("— (not on air yet)") }}{% elif d.report.scans == 1 %}{{ t("1 scan") }}{% else %}{{ t("{n} scans").format(n=d.report.scans) }}{% endif %}</dd></div>
+    {% if d.lines|length == 1 and started and d.report.lines[0].scans %}<div><dt>{{ t("Scanning members") }}</dt><dd>{{ d.report.lines[0].scans.members }}</dd></div>{% endif %}
+    <div><dt>{{ t("Coupon uses") }}</dt><dd>{% if not started %}{{ t("— (not on air yet)") }}{% elif d.report.used == 1 %}{{ t("1 use") }}{% else %}{{ t("{n} uses").format(n=d.report.used) }}{% endif %}</dd></div>
+    {% if not owner %}<div><dt>{{ t("Till amount") }}</dt><dd>{% if not started %}{{ t("— (not on air yet)") }}{% elif d.report.till is not none %}{{ d.report.till|money }}{% elif d.report.used %}{{ t("— (no amounts reported)") }}{% else %}{{ t("— (no coupon use)") }}{% endif %}</dd></div>{% endif %}
+  {% endcall %}
+  {% if d.lines|length > 1 and started %}
+  {% set k = cols(t("Slot"), t("Delivered"), Col(t("Scans"), true), Col(t("Scanning members"), true), Col(t("Coupons used"), true)) + ([Col(t("Till amount"), true)] if not owner else []) %}
+  {% call table(k) %}
+    {% for r in d.report.lines %}{% set on = d.states[loop.index0] != "scheduled" %}
+    <tr>
+      {{- td(k[0], r.slot_name) }}
+      {%- call td(k[1]) %}{% if r.line.screens %}{{ delivered(delivery_figure([r]), on) }}{% elif r.web and on %}{{ t("{n} ({k} of {m} bought hours)").format(n=views_of([r.web]), k=r.web.hours_with_traffic, m=r.web.bought_hours) }}{% else %}{{ t("— (not on air yet)") }}{% endif %}{% endcall %}
+      {{- td(k[2], r.scans.scans if r.scans and on else "—") }}{{ td(k[3], r.scans.members if r.scans and on else "—") }}{{ td(k[4], r.scans.used if r.scans and on else "—") }}
+      {%- if not owner %}{{ td(k[5], till_of(r, on)) }}{% endif %}</tr>
+    {% endfor %}
+  {% endcall %}
+  {% endif %}
+  {% if d.by_ad %}
+  <h3>{{ t("Scans by ad") }}</h3>
+  {% set k = cols(t("Ad"), Col(t("Scans"), true)) %}
+  {% for l in d.lines if l.id in d.by_ad %}
+  {% if d.lines|length > 1 %}<p>{{ l.slot_name }} · {{ l.daypart_name }} · {{ md(l.first_day) }}–{{ md(l.last_day) }}</p>{% endif %}
+  {% call table(k) %}
+    {% for name, n in d.by_ad[l.id] %}<tr>{{ td(k[0], name) }}{{ td(k[1], n) }}</tr>{% endfor %}
+  {% endcall %}
+  {% endfor %}
+  {% endif %}
+  </div>
+{% endcall %}
+{% endif %}
+
+{#- money: the advertiser's paid and what came back; never the fee; an own IO has none -#}
+{% if m %}{#- the operator's two blocks are named for their side -#}
+{% call part("money-advertiser" if op else "money", t("Advertiser") if op else t("Amount")) %}
+  {% call figures() %}
+    {% if io.status == "pending" %}
+    <div><dt>{{ t("On hold") }}</dt><dd>{{ m.held|money }}</dd></div>
+    {% elif io.status in ("withdrawn", "declined", "expired") %}
+    <div><dt>{{ t("Hold released") }}</dt><dd>{{ m.refunded|money }}</dd></div>
+    {% else %}
+    <div><dt>{{ t("Held") }}</dt><dd>{{ m.held|money }}</dd></div>
+    {% if m.spent_days %}<div><dt>{{ t("Spent") }}</dt><dd>{{ m.spent|money }} <small>{{ period("day", m.spent_days) }}</small></dd></div>{% endif %}
+    {% if m.refund_due or m.refund_unknown %}<div><dt>{{ t("Refund due") }}</dt><dd>{% if m.refund_due %}{{ m.refund_due|money }} <small>{{ t("(confirmed after review)") }}</small>{% endif %}{% if m.refund_unknown %}{% if m.refund_due %}{{ t(", ") }}{% endif %}{{ t("Under review") }}{% endif %}</dd></div>{% endif %}
+    {% if m.refunded %}<div><dt>{{ t("Refunded so far") }}</dt><dd>{{ m.refunded|money }}</dd></div>{% endif %}
+    {% endif %}
+  {% endcall %}
+{% endcall %}
+{% endif %}
+
+{#- money, the owner's: what it received and what it is still to receive, in the stages of
+    Earnings; a day under review counts after its prefilled refund, never as ¥0 when unmeasured -#}
+{% if rm and io.status == "accepted" %}{#- a review day whose share is still ¥0 (full refund prefilled) or unmeasured reads "checking", never ¥0 -#}{% set checking = rm.review_unknown or (under|length > 0 and not rm.due_review) %}
+{% call part("money-owner" if op else "money", t("Owner") if op else t("Amount")) %}
+  {% call figures() %}
+    {% if rm.received or not (rm.due or rm.due_review or checking) %}<div><dt>{{ t("Received") }}</dt><dd>{{ rm.received|money }}</dd></div>{% endif %}
+    {% if rm.due %}<div><dt>{{ t("To come") }}</dt><dd>{{ rm.due|money }} <small>{{ period("day", rm.due_days) }}</small></dd></div>{% endif %}
+    {% if rm.due_review or checking %}<div><dt>{{ t("Under review") }}</dt><dd>{% if rm.due_review %}{{ rm.due_review|money }} <small>{{ t("(confirmed after review)") }}</small>{% endif %}{% if checking %}{% if rm.due_review %}{{ t(", ") }}{% endif %}{{ t("Confirmed after review") }}{% endif %}</dd></div>{% endif %}
+  {% endcall %}
+{% endcall %}
+{% endif %}
+
+{#- the detail, folded: each day's delivery, page traffic, answers, the CSVs -#}
+{% set measured = d.report.lines|selectattr("delivery")|list + d.report.lines|selectattr("web")|list %}
+{% if measured or answers or (advertiser and io.status == "accepted") %}
+<div class="more">
+  {% if measured %}
+  <details>
+    <summary>{{ t("Delivery by day") }}</summary>
+    {% for x in d.report.lines if x.delivery or x.web %}
+    <h3>{{ x.line.ad_name }} · {{ x.slot_name }}</h3>
+    {% if x.delivery %}{% set cuts = d.cuts.get(x.line.id) or {} %}
+    {% set k = cols(t("Day"), Col(t("On air / bought (hours)"), true), Col(t("Plays"), true), Col(t("Loops"), true), Col(t("Delivered (%)"), true), Col(t("Screens delivering"), true), t("Status")) %}
+    {% call table(k) %}
+      {% for r in x.delivery %}
+      <tr>{{- td(k[0], wday(r.day, wd)) }}{{ td(k[1], "%.1f"|format(r.on_air_s / 3600) ~ " / " ~ "%.1f"|format(r.bought_s / 3600)) }}{{ td(k[2], r.plays) }}{{ td(k[3], r.loops) }}{{ td(k[4], r.delivered_pct) }}{{ td(k[5], r.screens_delivered ~ " / " ~ r.screens) }}
+        {%- call td(k[6]) %}{% if r.under_review %}{{ t("Under review") }}{% endif %}{% if r.day in cuts %} {{ cut(io, zone, x.line, cuts[r.day]) }}{% endif %}{% if r.late_plays %} {{ t("{n} plays arrived after the day was settled").format(n=r.late_plays) }}{% endif %}{% endcall %}</tr>
+      {% endfor %}
+    {% endcall %}
+    {% endif %}
+    {% if x.web %}{{ web(x.web) }}{% endif %}
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% if answers %}
+  <details>
+    <summary>{{ t("Answers") }}</summary>
+    {% for n in notes %}<p>{{ n }}</p>{% endfor %}
+    {% set k = cols(t("Ad"), t("Question"), t("Choice"), t("Answers"), t("Rate"), t("Coupons used")) %}
+    {% call table(k) %}
+      {% for row in answers %}<tr>{% for v in row %}{{ td(k[loop.index0], v) }}{% endfor %}</tr>{% endfor %}
+    {% endcall %}
+  </details>
+  {% endif %}
+  {% if advertiser and io.status == "accepted" %}
+  <details>
+    <summary>{{ t("Download CSV") }}</summary>
+    <p><a href="/ios/{{ io.id }}/report/lines.csv">{{ t("Download lines (CSV)") }}</a> · <a href="/ios/{{ io.id }}/report/answers.csv">{{ t("Download answers (CSV)") }}</a></p>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if advertiser and withdrawable %}
+{{ remove("/ios/%s/withdraw"|format(io.id), t("Withdraw"), t("Withdraw this application?")) }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{#- A count of what needs you beside a page link; with a key it sits in span#n-{key}, present even at 0, so an htmx answer can replace it out of band (`oob`) -#}
+{% macro _n(n) %}<span class="n" aria-hidden="true">{{ n }}</span><span class="sr">{{ t("{n} need you").format(n=n) }}</span>{% endmacro %}
+{% macro count(key, n, oob=false) %}<span id="n-{{ key }}"{% if oob %} hx-swap-oob="true"{% endif %}>{% if n %}{{ _n(n) }}{% endif %}</span>{% endmacro %}
+{#- A page link: the page you are on is marked; its count of what needs you sits beside it -#}
+{% macro nav(href, label, n=0, under=href, key=none) %}<a href="{{ href }}"{% set at = href.split("?")[0] %}{% if path == at %} aria-current="page"{% elif (at != "/" and path.startswith(at ~ "/")) or (under != href and path.startswith(under)) %} aria-current="true"{% endif %}><span>{{ label }}</span>{% if key %}{{ count(key, n) }}{% elif n %}{{ _n(n) }}{% endif %}</a>{% endmacro %}

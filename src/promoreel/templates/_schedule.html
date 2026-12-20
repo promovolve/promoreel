@@ -1,0 +1,78 @@
+{#- which ad plays on which day, per accepted line that has a schedule (reads from the includer: `d`, `shown`: the lines to show, `wd`, `today`; the owner's page stops an ad or the schedule; the advertiser's page also `choices`: its ads, (newest version, ad, name), `kept`: a refused form, and `error`). The advertiser sets it in the calendar: a weekday heading for every week, a date for that day, each a picker where a tap adds an ad to the set that takes turns or takes it out, saved at once; with htmx only this section is drawn again -#}
+{% from "components/day.html" import wday, md with context %}
+{% from "components/alert.html" import alert, note with context %}
+{% from "components/remove.html" import remove %}
+{% from "components/part.html" import part %}
+{% from "components/swatch.html" import swatch %}
+{#- an own IO is the same org on both sides: its owner page sets the schedule as the advertiser does -#}
+{% set advertiser, owner = d.side == "advertiser" or (d.own and d.side == "owner"), d.side == "owner" and not d.own %}
+{% call part("schedule", t("Schedule")) %}
+  <div>
+  {% for l in shown %}{% set s = d.schedules[l.id] %}{% set base = "/ios/" ~ io.id ~ "/lines/" ~ l.id %}
+  <div class="line">
+    {% if d.lines|length > 1 %}<h3>{{ l.slot_name }} · {{ l.daypart_name }} · {{ md(l.first_day) }}–{{ md(l.last_day) }}</h3>{% endif %}
+    {% if advertiser and kept and kept.line == l.id|string %}{{ alert(error) }}{% endif %}
+    {% if not s.allowed %}{% if advertiser %}{% call note() %}{{ t("The owner has turned your schedule off, so the usual ad plays.") }}{% endcall %}{% endif %}
+    {% else %}
+    {% if advertiser %}{% set offer = choices|rejectattr(1, "in", s.stopped)|rejectattr(0, "eq", s.usual.version_id)|list %}{% endif %}
+    <p>{{ t("Usual ad: {ad}").format(ad=s.usual.name) }}</p>
+    {% set colours = s.colours %}
+    {% macro mark(x) %}{{ swatch(none if x.ad_id == s.usual.ad_id else colours.get(x.ad_id)) }}{% endmacro %}
+    <ul class="legend"><li>{{ swatch() }} {{ t("Usual ad") }}</li>{% for x in s.ads|unique(attribute="ad_id")|sort(attribute="name") if x.ad_id in colours %}<li>{{ mark(x) }} {{ x.name }}</li>{% endfor %}</ul>
+    {#- a picker: one form, each button an ad that a tap puts in or takes out of the set; `chosen`: the set on now -#}
+    {% macro picker(id, to, field, value, title, chosen, back=false) %}{% set ids = chosen|map(attribute="version_id")|list %}
+    <div popover class="choose" id="{{ id }}"><form method="post" action="{{ to }}" hx-post="{{ to }}" hx-target="closest section" hx-select="section[aria-labelledby=schedule]" hx-swap="outerMorph"><input type="hidden" name="{{ field }}" value="{{ value }}">
+      <p>{{ title }}</p>
+      <button class="plain" name="version_id" value="{{ s.usual.version_id }}"{% if s.usual in chosen %} aria-pressed="true"{% endif %}>{{ t("Usual ad") }}</button>
+      {% for c in chosen if c != s.usual and c.version_id not in offer|map(attribute=0)|list %}<button class="plain" name="version_id" value="{{ c.version_id }}" aria-pressed="true">{{ t("{ad} (older version)").format(ad=c.name) if c.ad_id in offer|map(attribute=1)|list else c.name }}</button>{% endfor %}
+      {% for v, _, name in offer %}<button class="plain" name="version_id" value="{{ v }}"{% if v in ids %} aria-pressed="true"{% endif %}>{{ name }}</button>{% endfor %}
+      {% if back %}<button class="link" name="version_id" value="">{{ t("As every week") }}</button>{% endif %}
+    </form><button type="button" class="link" popovertarget="{{ id }}" popovertargetaction="hide">{{ t("Close") }}</button></div>
+    {%- endmacro %}
+    {% macro calendar(weeks, head) %}
+    <table class="sales plan" aria-label="{{ t("Schedule") }}">
+      <thead><tr><th scope="col">{{ t("Week") }}</th>{% for name in wd %}{% set n = loop.index0 %}<th scope="col">
+        {%- if advertiser and head and n in s.weekdays %}{% set pop = "wd-" ~ l.id ~ "-" ~ n %}
+        <button type="button" class="day" popovertarget="{{ pop }}">{{ name }}</button>
+        {{ picker(pop, base ~ "/week", "weekday", n, t("Every {day}").format(day=name), s.week.get(n) or (s.usual,)) }}
+        {%- else %}{{ name }}{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for week in weeks %}
+      <tr><th scope="row">{{ md(week[0]) }}–</th>
+        {%- for day in week %}{% if day not in s.runs %}<td class="off"></td>{% else %}{% set c = s.on(day) %}
+        {%- set names %}{% for x in c %}{% if not loop.first %}・{% endif %}{{ t("Usual ad") if x == s.usual else x.name }}{% endfor %}{% endset %}
+        {%- set label %}{% for x in c %}{{ mark(x) }}{% endfor %}<span class="sr">{{ names }}</span>{% endset %}
+        <td>{% if advertiser %}{% set pop = "day-" ~ l.id ~ "-" ~ day %}
+          <button type="button" class="day" popovertarget="{{ pop }}">{{ label }}<span class="sr"> {{ wday(day, wd) }}</span></button>
+          {{ picker(pop, base ~ "/date", "day", day, wday(day, wd), c, back=day in s.dates) }}
+        {%- else %}{{ label }}{% endif %}</td>{% endif %}{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endmacro %}
+    {{ calendar(s.weeks[:5], true) }}
+    {% if s.weeks|length > 5 %}<details><summary>{{ t("From {day}").format(day=wday(s.weeks[5][0], wd)) }}</summary>{{ calendar(s.weeks[5:], false) }}</details>{% endif %}
+    {% if advertiser %}<p class="hint">{{ t("Tap a weekday for every week, a date for that day only. Choose several and they take turns.") }}</p>{% endif %}
+    {% endif %}
+    {% if owner %}
+    <p class="quiet">{{ t("The ad, as it will play") }}</p>
+    <div class="scheduled">
+    <div><p><b>{{ swatch() }} {{ t("Usual ad") }}</b></p>
+    <cuelay-video src="/inbox/{{ io.id }}/lines/{{ l.id }}/ad.json"></cuelay-video></div>
+    {% for c in s.ads if s.allowed %}
+    <div><p><b>{{ swatch(colours.get(c.ad_id)) }} {{ c.name }}</b></p>
+    <cuelay-video src="/inbox/{{ io.id }}/lines/{{ l.id }}/ad.json?version={{ c.version_id }}"></cuelay-video>
+    {% call remove("/inbox/%s/lines/%s/stop"|format(io.id, l.id), (t("Stop this ad") ~ '<span class="sr"> '|safe ~ c.name ~ '</span>'|safe), t("Stop {name}? It stays off this application.").format(name=c.name)) %}<input type="hidden" name="ad_id" value="{{ c.ad_id }}">{% endcall %}</div>
+    {% endfor %}
+    </div>
+    {% endif %}
+    {% if s.stopped and not advertiser %}<p class="quiet">{{ t("Stopped by the owner: {ads}").format(ads=s.stopped.values()|join(t(", "))) }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% if owner %}{% set on = d.schedules[shown[0].id].allowed %}
+  <form method="post" action="/inbox/{{ io.id }}/schedule"><input type="hidden" name="on" value="{{ 0 if on else 1 }}">
+    <button class="plain"{% if not on %} aria-describedby="schedule-hint"{% endif %}>{{ t("Turn the schedule off") if on else t("Let this advertiser schedule its own ads") }}</button></form>
+  {% if not on %}<p class="hint" id="schedule-hint">{{ t("Its new ads play without your approval. You can stop any of them.") }}</p>{% endif %}
+  {% endif %}
+  </div>
+{% endcall %}

@@ -1,0 +1,253 @@
+import html
+import re
+from pathlib import Path
+
+import httpx
+from psycopg_pool import AsyncConnectionPool
+
+from promoreel import accounts
+from promoreel.accounts import User
+from test_account_routes import UI, advertiser_admin, login, register, ui
+
+
+async def member(
+    pool: AsyncConnectionPool, admin: User, email: str = "hanako@example.com"
+) -> User:
+    async with pool.connection() as conn:
+        m = await accounts.membership(conn, admin.id)
+        assert m
+        token = await accounts.create_invite(conn, m[0].id, by=admin)
+        return await accounts.accept_invite(conn, token, email=email, display_name="Hanako")
+
+
+async def invite(http: httpx.AsyncClient) -> str:
+    r = await http.post("/org/invites")
+    assert r.status_code == 200
+    found = re.search(rf"{UI}/join/([\w-]+)", r.text)
+    assert found and "Works once, for 24 hours." in r.text
+    return found.group(1)
+
+
+async def test_an_admin_invites_and_the_invitee_joins(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with ui(db_url, schema, tmp_path) as http:
+        http.headers["Accept-Language"] = "en"
+        await login(pool, http, admin)
+        token = await invite(http)
+        async with ui(db_url, schema, tmp_path) as guest:
+            guest.headers["Accept-Language"] = "en"
+            page = await guest.get(f"/join/{token}")
+            assert page.status_code == 200 and "Demo Foods" in page.text
+            assert "register:join" in page.text
+            body = {"purpose": "join", "token": token, "email": "hanako@example.com",
+                    "display_name": "Hanako"}  # fmt: skip
+            r = await register(guest, body)
+            assert r.status_code == 200 and "set-cookie" in r.headers
+        members = await http.get("/org/members")
+    assert "taro@example.com" in members.text and "hanako@example.com" in members.text
+    assert '<th scope="col">Name</th>' in members.text
+    assert """onsubmit='return confirm("Remove this member? Their account is deleted.")'""" in (
+        members.text
+    )
+
+
+async def test_a_member_cannot_invite_or_remove(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    hanako = await member(pool, admin)
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, hanako)
+        assert (await http.get("/org/members")).status_code == 200
+        assert (await http.post("/org/invites")).status_code == 403
+        assert (await http.post(f"/org/members/{admin.id}/remove")).status_code == 403
+
+
+async def test_remove_a_member_ends_their_session(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    hanako = await member(pool, admin)
+    async with ui(db_url, schema, tmp_path) as http, ui(db_url, schema, tmp_path) as h2:
+        await login(pool, http, admin)
+        await login(pool, h2, hanako)
+        r = await http.post(f"/org/members/{hanako.id}/remove")
+        assert (r.status_code, r.headers["location"]) == (303, "/org/members")
+        gone = await h2.get("/")
+        assert (gone.status_code, gone.headers["location"]) == (303, "/login")
+        http.headers["Accept-Language"] = "en"
+        me = await http.post(f"/org/members/{admin.id}/remove")
+        assert me.status_code == 400 and "You can't remove yourself." in html.unescape(me.text)
+
+
+async def test_invite_from_another_origin_is_refused(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, admin)
+        r = await http.post("/org/invites", headers={"Origin": "https://evil.test"})
+    assert r.status_code == 403
+    async with pool.connection() as conn:
+        cur = await conn.execute("select count(*) from invites")
+        assert (await cur.fetchone()) == (0,)
+
+
+async def test_a_used_join_link_is_gone(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with pool.connection() as conn:
+        m = await accounts.membership(conn, admin.id)
+        assert m
+        token = await accounts.create_invite(conn, m[0].id, by=admin)
+        await accounts.accept_invite(conn, token, email="h@example.com", display_name="H")
+    async with ui(db_url, schema, tmp_path) as http:
+        assert (await http.get(f"/join/{token}")).status_code == 404
+        assert (await http.get("/join/nonsense")).status_code == 404
+
+
+async def test_the_operator_sees_the_houses_members_page(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, op)
+        assert (await http.get("/org/members")).status_code == 200  # the house's admin
+
+
+async def _count(pool: AsyncConnectionPool, user: User) -> int:
+    async with pool.connection() as conn:
+        cur = await conn.execute("select count(*) from users where id = %s", (user.id,))
+        row = await cur.fetchone()
+        assert row
+        return row[0]
+
+
+async def test_an_admin_cannot_remove_another_orgs_user(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with pool.connection() as conn:
+        other = await accounts.sign_up(
+            conn, email="b@example.com", display_name="B", org_name="Other", side="advertiser"
+        )
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, admin)
+        r = await http.post(f"/org/members/{other.id}/remove")
+        assert r.status_code == 303
+    assert await _count(pool, other) == 1
+
+
+async def test_remove_from_another_origin_is_refused(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    hanako = await member(pool, admin)
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, admin)
+        r = await http.post(
+            f"/org/members/{hanako.id}/remove", headers={"Origin": "https://evil.test"}
+        )
+    assert r.status_code == 403
+    assert await _count(pool, hanako) == 1
+
+
+async def test_an_admin_asks_for_the_other_side(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    hanako = await member(pool, admin)
+    async with (
+        ui(db_url, schema, tmp_path) as http,
+        ui(db_url, schema, tmp_path) as plain,
+        ui(db_url, schema, tmp_path) as house,
+    ):
+        for c in (http, plain, house):
+            c.headers["Accept-Language"] = "en"
+        await login(pool, http, admin)
+        assert "Ask to also be an owner" in (await http.get("/org/members")).text
+        r = await http.post(
+            "/org/side-request", data={"side": "owner", "message": "We have screens"}
+        )
+        assert r.status_code == 200
+        assert "Request sent. The operator will review it." in r.text
+        assert "Your request is waiting for review." in r.text
+        assert "Ask to also be an owner" not in r.text
+        again = await http.post("/org/side-request", data={"side": "owner"})
+        assert again.status_code == 400
+        assert "A request is already waiting for review." in html.unescape(again.text)
+        long = await http.post(
+            "/org/side-request", data={"side": "owner", "message": "x" * 501}
+        )
+        assert long.status_code == 400 and "One of the fields is too long." in long.text
+        bad = await http.post("/org/side-request", data={"side": "operator"})
+        assert bad.status_code == 400
+        await login(pool, plain, hanako)
+        assert (
+            await plain.post("/org/side-request", data={"side": "owner"})
+        ).status_code == 403
+        async with pool.connection() as conn:
+            op = await accounts.make_operator(conn, "op@example.com")
+        await login(pool, house, op)
+        await house.post("/account/side", data={"side": "advertiser"})
+        page = await house.get("/org/members")
+        assert page.status_code == 200 and "Ask to also be" not in page.text
+
+
+async def test_an_operator_is_not_removed_and_a_rejection_reason_is_shown(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+        op2 = await accounts.make_operator(conn, "op2@example.com")
+        m = await accounts.membership(conn, admin.id)
+        assert m
+        req = await accounts.request_side(conn, m[0], "owner", by=admin)
+        await accounts.reject_side(conn, req.id, by=op, reason="No screens yet.")
+    async with ui(db_url, schema, tmp_path) as house, ui(db_url, schema, tmp_path) as http:
+        for c in (house, http):
+            c.headers["Accept-Language"] = "en"
+        await login(pool, house, op)
+        await house.post("/account/side", data={"side": "advertiser"})
+        page = await house.get("/org/members")
+        assert f"/org/members/{op2.id}/remove" not in page.text
+        r = await house.post(f"/org/members/{op2.id}/remove")
+        assert r.status_code == 400 and "An operator can&#39;t be removed here." in r.text
+        async with pool.connection() as conn:
+            assert await accounts.get_user_by_email(conn, "op2@example.com")
+        await login(pool, http, admin)
+        page = await http.get("/org/members")
+        assert "Your request was not approved: No screens yet." in page.text
+        assert "Ask to also be an owner" in page.text
+
+
+async def test_an_admin_leaves_and_stays(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    taro = await advertiser_admin(pool)
+    hanako = await member(pool, taro)
+    async with ui(db_url, schema, tmp_path) as http, ui(db_url, schema, tmp_path) as other:
+        http.headers["Accept-Language"] = "en"
+        await login(pool, http, taro)
+        assert 'href="/org/leave"' in (await http.get("/org/members")).text
+        page = html.unescape((await http.get("/org/leave")).text)
+        assert "14 days" in page and 'href="/help#account"' in page
+        r = await http.post("/org/leave")
+        assert (r.status_code, r.headers["location"]) == (303, "/")
+        async with pool.connection() as conn:
+            m = await accounts.membership(conn, taro.id)
+            assert m and m[0].status == "closing" and m[0].closing_at
+        assert 'action="/org/stay"' in (await http.get("/org/members")).text
+        r = await http.post("/org/stay")
+        assert (r.status_code, r.headers["location"]) == (303, "/")
+        async with pool.connection() as conn:
+            m = await accounts.membership(conn, taro.id)
+            assert m and (m[0].status, m[0].closing_at) == ("active", None)
+        await login(pool, other, hanako)
+        assert (await other.get("/org/leave")).status_code == 403
+        assert (await other.post("/org/leave")).status_code == 403

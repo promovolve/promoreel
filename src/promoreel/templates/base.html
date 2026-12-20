@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ site }}{% endblock %}</title>
+<link rel="stylesheet" href="/static/fonts/biz-udpgothic.css">
+<link rel="stylesheet" href="/static/fonts/biz-udpmincho.css">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/menu.js" defer></script>
+{#- htmx 4.0.2, https://unpkg.com/htmx.org@4.0.2/dist/htmx.min.js -#}
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/passkey.js" defer data-fallback="{{ t('Passkeys are not supported by this browser.') }}"
+  data-failed="{{ t('Something went wrong. Please try again.') }}"></script>
+</head>
+{#- a phone (told by its User-Agent) is sent only the .phone line, except on a page that works on one (pages.PHONE_OK) -#}
+{%- set body_class = (["viewing"] if session and session.viewing else []) + (["phone"] if phone and phone_ok else []) %}
+<body{% if body_class %} class="{{ body_class|join(" ") }}"{% endif %}>
+{% if phone and not phone_ok %}<p class="phone">{{ t("Phones are not supported. Please use a computer or a tablet.") }}</p>
+{% else %}
+{#- a bare page (it sets `bare`) is only its main: no skip link, no header, for anyone -#}
+{% if not bare %}<a class="skip" href="#main">{{ t("Skip to content") }}</a>{% endif %}
+{#- Staff viewing an organisation (view-as): said on every page, with the way out -#}
+{#- A suspended or leaving organisation sees its pages and changes nothing; said on every page -#}
+{% if session and session.read_only %}<div class="viewing-bar" role="status">{% if session.org.status == "suspended" %}<p><b>{{ t("Suspended") }}</b> {{ t("Reason: {reason}. You can see your records; nothing can be changed.").format(reason=session.org.reject_reason) }}</p>{% else %}<p><b>{{ t("Leaving") }}</b> {{ t("Closes on or after {day}, once nothing is open.").format(day=(session.org.closes_on|local).strftime("%Y-%m-%d")) }}</p>{% if session.role == "admin" %}<form method="post" action="/org/stay"><button>{{ t("Stay") }}</button></form>{% endif %}{% endif %}</div>{% endif %}
+{% if session and session.viewing %}<div class="viewing-bar" role="status"><p><b>{{ t("Viewing only") }}</b> {{ t("You are viewing {org} as its admin sees it. Nothing can be changed.").format(org=session.org.name) }}</p><form method="post" action="/view/end"><button>{{ t("End viewing") }}</button></form></div>{% endif %}
+{% set lang %}<span class="lang"><a href="/lang/ja?next={{ (path ~ side_q)|urlencode }}" lang="ja"{% if locale == "ja" %} aria-current="true"{% endif %}>日本語</a> / <a href="/lang/en?next={{ (path ~ side_q)|urlencode }}" lang="en"{% if locale == "en" %} aria-current="true"{% endif %}>English</a></span>{% endset %}
+{#- a phone (only /login) gets the plain header: nowhere else to go -#}
+{% if bare %}
+{% elif session and not phone %}
+{% set side = session.side %}
+{#- The switch holds an organisation's own sides. Staff see 運営者 beside Promoreel, and the
+    house's two sides on the switch; from either, 運営者に戻る in the account menu returns -#}
+{% set switch_sides = session.sides|reject("equalto", "operator")|list %}
+{% set multi = switch_sides|length > 1 or (side == "operator" and switch_sides) %}
+{% from "_nav.html" import nav with context %}
+{#- The side switch, for an organisation holding both sides: pressing a side saves it and opens
+    its ホーム. Another side's waiting count shows on its button. -#}
+{% set side_waiting = {"operator": pending + pending_slots + money_n, "owner": pending_ios if session.role == "admin" else 0, "advertiser": advertiser_needs} %}
+{% macro sides() %}<div class="sides" role="group" aria-label="{{ t('Side') }}">
+  {%- for s in switch_sides %}
+  {%- if s == side %}<span class="on" aria-current="true">{{ t(s|side_label) }}</span>
+  {%- else %}<form method="post" action="/account/side"><input type="hidden" name="side" value="{{ s }}"><button>{{ t(s|side_label) }}{% if side_waiting[s] %} <span aria-hidden="true">({{ side_waiting[s] }})</span><span class="sr">{{ t("{n} need you").format(n=side_waiting[s]) }}</span>{% endif %}</button></form>{% endif %}{% endfor -%}
+</div>{% endmacro %}
+{#- Across the top: the name and the side, the side's pages, the switch, and who you are as a
+    menu. On a tablet held upright the pages fold under メニュー. -#}
+<header class="top">
+  <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  {% if side and (side == "operator" or not multi) %}<span class="role">{{ t(side|side_label) }}</span>{% endif %}
+  {% if not phone %}<nav id="pages" popover aria-label="{{ t('Main') }}">
+    {{ nav(home, t("Overview")) }}
+    {% if side == "owner" %}{% if session.role == "admin" %}{{ nav("/inbox", t("IOs"), pending_ios, key="inbox") }}{% endif %}{{ nav("/slots", t("Slots")) }}{{ nav("/ads?side=owner", t("Videos")) }}{{ nav("/notices", t("Notices")) }}{{ nav("/payable", t("Earnings")) }}{% endif %}
+    {% if side == "advertiser" %}{{ nav("/ads?side=advertiser", t("Creatives")) }}{{ nav("/venues", t("Book"), 0, "/book") }}{{ nav("/ios", t("IOs"), advertiser_needs) }}{{ nav("/wallet", t("Wallet")) }}{% endif %}
+    {% if side == "operator" %}{{ nav("/op/orgs", t("Organisations"), pending) }}{{ nav("/op/slots", t("Slots"), pending_slots) }}{{ nav("/op/bookings", t("IOs")) }}{{ nav("/op/money/review", t("Money"), money_n, "/op/money") }}{{ nav("/op/venue-kinds", t("Venue types")) }}{% endif %}
+    {{ nav(help_href, t("Help")) }}
+  </nav>{% endif %}
+  <div class="top-end">
+    {% if multi %}{{ sides() }}{% endif %}
+    {% if not phone %}<button type="button" class="menu-button" popovertarget="pages">{{ t("Menu") }}</button>{% endif %}
+    <button type="button" class="who-button" popovertarget="account">{{ session.org.name if session.org else session.user.email }}</button>
+  </div>
+  <div class="account" id="account" popover aria-label="{{ t('Account') }}" role="group">
+    <p class="who">{% if session.org %}<b>{{ session.org.name }}</b>{% endif %}<small>{{ session.user.email }}</small></p>
+    {% if session.role == "admin" and side in ("advertiser", "owner") %}{{ nav("/org/members" ~ side_q, t("Organisation")) }}{% endif %}
+    {% if session.role == "admin" and side == "owner" %}{{ nav("/settings/venues" ~ side_q, t("Venues")) }}{{ nav("/settings/sites" ~ side_q, t("Sites")) }}{{ nav("/settings/integration" ~ side_q, t("Integration")) }}{% endif %}
+    {% if side == "operator" %}{{ nav("/op/site", t("Site")) }}{% endif %}
+    {% if not session.viewing %}{{ nav("/account/passkeys", t("Passkeys")) }}{% endif %}
+    {% if side != "operator" and "operator" in session.sides %}<form method="post" action="/account/side"><input type="hidden" name="side" value="operator"><button class="link">{{ t("Back to the operator") }}{% if side_waiting.operator %} ({{ side_waiting.operator }}){% endif %}</button></form>{% endif %}
+    {{ lang }}
+    <form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>
+  </div>
+</header>
+{% else %}
+<header>
+  <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  {{ lang }}
+  {% if session %}<form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>{% endif %}
+</header>
+{% endif %}
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+{#- a page's scripts: outside main, so a part htmx draws again never runs them twice -#}
+{% block scripts %}{% endblock %}
+{% endif %}
+</body>
+</html>

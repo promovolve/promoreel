@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_op_money.html" import subnav with context %}
+{% from "_ios.html" import kind with context %}
+{% from "components/alert.html" import alert %}
+{% block title %}{{ t("Under-delivered days") }} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Money") }}</h1>
+{{ subnav("/op/money/review") }}
+{{ alert(error) }}
+<h2>{{ t("Under-delivered days") }}</h2>
+<p class="quiet">{{ t("Delivery = share of the bought time on air × share of loops that played the ad to the end. The suggested refund leaves out loops lost to the advertiser's own file errors.") }}</p>
+{% if review %}
+{#- a row per day: which deal, what it cost, how it aired, then the refund to decide -#}
+{% set k = cols(t("Day"), t("IO"), Col(t("Amount"), true), Col(t("Delivered (%)"), true), t("Refund")) %}
+{% call table(k, "review") %}
+  {% for d in review %}
+  <tr>
+    {{- td(k[0], d.day.strftime("%m/%d"), "nowrap") }}
+    {%- call td(k[1]) %}<span class="nowrap">{{ d.io_number }}</span><small>{{ d.advertiser }} → {{ d.owner }} · {{ d.slot }} ({{ kind(d.kind) }})</small>{% endcall %}
+    {{- td(k[2], d.amount|money) }}
+    {%- if d.measured %}{% call td(k[3]) %}<b class="figure">{{ d.delivered_pct }}%</b>
+      <small>{{ t("On air / bought (hours)") }} {{ "%.1f"|format(d.on_air_s / 3600) }} / {{ "%.1f"|format(d.bought_s / 3600) }}</small>
+      <small>{{ t("Loops") }} {{ d.loops }} · {{ t("Plays") }} {{ d.plays }} · {{ t("File errors") }} {{ d.errors.get("file", 0) }} · {{ t("Playback errors") }} {{ d.errors.get("playback", 0) }}</small>{% endcall %}
+    {%- else %}{{ td(Col(k[3].label), t("No measurement")) }}
+    {%- endif %}
+    {%- call td(k[4]) %}<form method="post" action="/op/money/days/{{ d.line_id }}/{{ d.day }}" class="refund">
+      <label>{{ t("Back to the advertiser (%)") }} <input name="refund_pct" type="number" min="0" max="100" value="{{ d.refund_pct }}" required></label>
+      <small>{{ t("Back to the advertiser") }} {{ shown[(d.line_id, d.day)][0]|money }}, {{ t("paid to the owner") }} {{ shown[(d.line_id, d.day)][1]|money }}</small>
+      <button class="plain">{{ t("Confirm refund") }}</button>
+    </form>{% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ t("No days are waiting for a decision.") }}</p>{% endif %}
+
+{% endblock %}

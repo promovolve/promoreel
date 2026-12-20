@@ -1,0 +1,6 @@
+{#- A removal: an outlined button in plain sight, and the browser's confirm naming what goes and whether
+    it comes back. No fold hides it. -#}
+{#- `hx`: htmx draws the page part it names again, asking with hx-confirm (htmx would post past an onsubmit) -#}
+{% macro remove(action, label, question, hx="") -%}
+<form method="post" action="{{ action }}" class="remove" {% if hx %}hx-post="{{ action }}" hx-confirm="{{ question }}" {{ hx | safe }}{% else %}onsubmit='return confirm({{ question|tojson }})'{% endif %}>{% if caller is defined %}{{ caller() }}{% endif %}<button class="danger">{{ label }}</button></form>
+{%- endmacro %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_ledger.html" import stagebar with context %}
+{% from "components/day.html" import day with context %}
+{% from "components/period.html" import period with context %}
+{% from "components/table.html" import table, td %}
+{% block title %}{{ t("Earnings") }} · {{ site }}{% endblock %}
+{% block main %}
+{% set names = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+{% set stage_names = {"upcoming": t("To air"), "review": t("Being checked"), "settled": t("Settled")} %}
+<h1>{{ t("Earnings") }}</h1>
+{% if stripe %}
+<form method="post" action="/payable/stripe">
+  <p>{% if account and account[1] %}{{ t("Stripe: ready") }} · <a href="https://dashboard.stripe.com/">{{ t("Open Stripe") }}</a>{% else %}{{ t("Stripe: set it up to be paid") }}{% endif %}
+  {% if session.role == "admin" and not (account and account[1]) %}<button>{{ t("Continue on Stripe") if account else t("Set up Stripe") }}</button>{% endif %}</p>
+</form>
+{% endif %}
+{#- The money left to right; the first three add up to the share of everything accepted. Stripe
+pays the settled out of the owner's balance, less its card fees. -#}
+<div class="stages">
+  <div class="stage{{ " zero" if not money.upcoming }}">
+    <h2>{{ t("Still to air") }}</h2>
+    <b>{{ money.upcoming|money }}</b>
+    {% set k = rows|sum(attribute="n_upcoming") %}<small>{{ t("1 day to air") if k == 1 else t("{n} days to air").format(n=k) }}</small>
+  </div>
+  <div class="stage{{ " zero" if not money.review and not money.review_unknown }}">
+    <h2>{{ t("Being checked") }}</h2>
+    {#- a review day with no share yet (unmeasured, or all of it refunded) reads as checking -#}
+    <b>{% if money.review or not money.review_unknown %}{{ money.review|money }}{% endif %}{% if money.review_unknown %}{% if money.review %}{{ t(", ") }}{% endif %}{{ t("Under review") }}{% endif %}</b>
+    {% set k = rows|sum(attribute="n_review") %}<small>{{ t("1 day being checked") if k == 1 else t("{n} days being checked").format(n=k) }}</small>
+  </div>
+  <div class="stage{{ " zero" if not money.settled }}">
+    <h2>{{ t("Settled") }}</h2>
+    <b>{{ money.settled|money }}</b>
+  </div>
+  <div class="stage{{ " zero" if not money.paid_out }}">
+    <h2>{{ t("Transfer received") }}</h2>
+    <b>{{ money.paid_out|money }}</b>
+    {% if money.last_paid %}<small>{{ t("Last transfer {day}").format(day=day(money.last_paid, names)) }}</small>{% endif %}
+  </div>
+</div>
+<div class="earn">
+<div class="ios">
+{% if rows %}
+{% set k = cols(t("Number"), t("Slot") ~ " · " ~ t("Dates"), Col(t("You receive"), true), t("Status by day")) %}
+{% set more = Col(t("Each day")) %}
+{% set dk = cols(t("Day"), t("Slot") ~ " · " ~ t("Kind"), Col(t("Amount"), true), Col(t("Fee"), true), Col(t("You receive"), true), t("Status")) %}
+{% call table(k) %}
+  {% for r in rows %}
+  {% set n = r.days|length %}
+  <tr class="io">
+    {%- call td(k[0]) %}{% if session.role == "admin" %}<a href="/inbox/{{ r.io_id }}">{{ r.number }}</a>{% else %}{{ r.number }}{% endif %}<small>{{ r.advertiser }}</small>{% endcall %}
+    {%- call td(k[1]) %}{{ r.slots|join(", ") }}<small>{{ day(r.first, names) }}{% if r.last != r.first %}〜{{ day(r.last, names) }}{% endif %} · {{ period("day", n) }}</small>{% endcall %}
+    {%- set got = r.upcoming + r.review + r.settled %}{% call td(k[2]) %}{% if got or not r.review_unknown %}{{ got|money }}{% endif %}{% if r.review_unknown %}{% if got %}{{ t(", ") }}{% endif %}{{ t("Under review") }}{% endif %}{% endcall %}
+    {%- call td(k[3]) %}
+      {{ stagebar([("settled", r.n_settled), ("review", r.n_review), ("upcoming", r.n_upcoming)]) }}
+      {%- set settled = t("1 day settled") if r.n_settled == 1 else t("{n} days settled").format(n=r.n_settled) %}
+      <small>{{ [
+        (t("{settled} ({part})").format(settled=settled, part=t("{n} partly refunded").format(n=r.n_part)) if r.n_part else settled) if r.n_settled else "",
+        (t("1 day being checked") if r.n_review == 1 else t("{n} days being checked").format(n=r.n_review)) if r.n_review else "",
+        (t("1 day to air") if r.n_upcoming == 1 else t("{n} days to air").format(n=r.n_upcoming)) if r.n_upcoming else "",
+      ]|select|join(" · ") }}</small>
+    {% endcall %}
+  </tr>
+  <tr class="more">
+    {%- call td(more, span=4) %}
+      <details>
+        <summary>{{ t("Each day") }}</summary>
+        {% call table(dk) %}
+          {% for d in r.days %}
+          <tr>
+            {{- td(dk[0], day(d.day, names)) }}{{ td(dk[1], d.slot ~ " · " ~ d.kind) }}{{ td(dk[2], d.amount|money) }}{{ td(dk[3], d.fee|money) }}
+            {%- call td(dk[4]) %}{% if d.receives is none %}{{ t("Under review") }}{% else %}{{ d.receives|money }}{% endif %}{% endcall %}
+            {%- call td(dk[5]) %}{{ stage_names[d.stage] }}{% if d.release_pct == 100 %} · {{ t("Released to the advertiser") }}{% elif d.release_pct %} · {{ t("Partly refunded {pct}%").format(pct=d.release_pct) }}{% endif %}{% endcall %}
+          </tr>
+          {% endfor %}
+        {% endcall %}
+      </details>
+    {% endcall %}
+  </tr>
+  {% endfor %}
+{% endcall %}
+{% else %}
+<p>{{ t("Nothing accepted yet.") }}</p>
+{% endif %}
+</div>
+<aside class="panel">
+  <h2>{{ t("Transfers") }}</h2>
+  <ul class="transfers">
+    {% for amount, arrival in payouts %}
+    <li>{{ day(arrival, names) }} · {{ amount|money }}</li>
+    {% endfor %}
+  </ul>
+  <p><small>{{ t("Stripe pays your settled earnings to your bank; Stripe's card fees come out first.") }}</small></p>
+</aside>
+</div>
+{% endblock %}

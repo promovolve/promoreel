@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "components/remove.html" import remove %}
+{% from "components/alert.html" import alert %}
+{% block title %}{{ t("Sites") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Sites") }}</h1>
+<section id="sites">
+{% set here = 'hx-target="#sites" hx-select="#sites" hx-swap="outerMorph"' %}
+{% for s in rows %}
+<div class="venue" id="{{ s.host }}">
+<p><b>{{ s.host|host }}</b> <span class="quiet">{% if s.verified_at %}{{ t("Verified {date}").format(date=local(s.verified_at).date().isoformat()) }}{% elif is_test(s.host) %}{{ t("Test site") }}{% else %}{{ t("Not verified") }}{% endif %}</span></p>
+{% if not s.verified_at and not is_test(s.host) %}
+<p>{{ t("Put this in {url}").format(url="https://" ~ s.host ~ file) }}</p>
+<p><code>{{ value.format(token=s.token) }}</code></p>
+<p>{{ t("or add a DNS TXT record") }}: <code>_promoreel.{{ s.host }}</code></p>
+{% endif %}
+{% if failed == s.id %}{{ alert(error) }}{% endif %}
+{% if not s.verified_at and not is_test(s.host) %}
+<form method="post" action="/settings/sites/{{ s.id }}/verify" hx-post="/settings/sites/{{ s.id }}/verify" hx-disable="find button" {{ here | safe }}><button>{{ t("Verify") }}</button> <span class="checking quiet">{{ t("Checking…") }}</span></form>
+{% endif %}
+{{ remove("/settings/sites/" ~ s.id ~ "/delete", t("Delete"), t("Delete {name}?").format(name=s.host|host), here) }}
+</div>
+{% endfor %}
+<form method="post" action="/settings/sites" hx-post="/settings/sites" hx-disable="find button" {{ here | safe }}>
+{% if failed not in rows|map(attribute="id") %}{{ alert(error) }}{% endif %}
+<label>{{ t("Website") }}<input name="host" placeholder="example.com" required></label>
+<button>{{ t("Add") }}</button>
+</form>
+</section>
+{% endblock %}

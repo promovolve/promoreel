@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Set up your passkey") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Set up your passkey") }}</h1>
+<form data-passkey="register:link">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button>{{ t("Create a passkey") }}</button>
+  <p class="error" role="alert"></p>
+</form>
+{% endblock %}

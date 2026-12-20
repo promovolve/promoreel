@@ -1,0 +1,12 @@
+{#- Pieces shared by pages that list ads: the ad's own frame anchors each row -#}
+
+{#- An ad's poster: its video's first frame, or a quiet frame saying there is none yet -#}
+{% macro poster(src) -%}
+{% if src %}<video class="poster" src="{{ src }}#t=0.5" preload="metadata" muted playsinline aria-hidden="true" tabindex="-1"></video>
+{%- else %}<span class="poster none" aria-hidden="true">{{ t("No video yet") }}</span>{% endif %}
+{%- endmacro %}
+
+{#- An IO in a list: its first ad's poster, its name (a link where `href` opens it), then `small` -#}
+{% macro io_name(video, href, name, small) -%}
+<div class="io">{{ poster(media_url(video) if video else "") }}<div>{% if href %}<a class="name" href="{{ href }}">{{ name }}</a>{% else %}<span class="name">{{ name }}</span>{% endif %}<small>{{ small }}</small></div></div>
+{%- endmacro %}

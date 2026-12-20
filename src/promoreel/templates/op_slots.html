@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_terms.html" import status, kinds with context %}
+{% from "components/alert.html" import alert %}
+{% from "components/done.html" import done %}
+{% from "components/decide.html" import decide with context %}
+{% block title %}{{ t("Slots") }} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% macro placed(s) %}{{ t("Screen") if s.placement == "screen" else t("Web page") }}{% endmacro %}
+{% block main %}
+{% set waiting = rows|selectattr("0.status", "equalto", "pending")|list %}
+{% set rest = rows|rejectattr("0.status", "equalto", "pending")|list %}
+{% set shown = (waiting|map(attribute="0.id")|map("string")|list).count(kept.id) > 0 %}
+<h1>{{ t("Slots") }}</h1>
+{% if not shown %}{{ alert(error) }}{% endif %}{{ done(notices) }}
+
+<h2>{{ t("Waiting for approval") }} ({{ waiting|length }})</h2>
+{% if waiting %}
+{% set k = cols(t("Organisation name"), t("Name"), t("Type"), Col(t("Timezone"), cls="nowrap"), Col(t("Screens"), cls="nowrap"), t("Kinds"), Col(t("Created"), cls="nowrap"), Col(t("Decide"), cls="act")) %}
+{% call table(k) %}
+  {% for s, org in waiting %}
+  <tr>
+    {{- td(k[0], org) }}{{ td(k[1], s.name) }}{{ td(k[2], placed(s)) }}{{ td(k[3], s.timezone) }}
+    {%- call td(k[4]) %}{% if s.placement == "screen" %}{% set n = screens.get(s.id, 0) %}{{ t("1 screen") if n == 1 else t("{n} screens").format(n=n) }}{% endif %}{% endcall %}
+    {{- td(k[5], kinds(dayparts[s.id], s.placement == "screen")) }}{{ td(k[6], s.created_at.strftime("%m/%d")) }}
+    {%- call td(k[7]) %}
+      {{ decide("/op/slots/%s"|format(s.id), s.id, s.name, t("Advertisers can't book it; the owner sees the reason on Slots.")) }}
+    {% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ t("No slots are waiting.") }}</p>{% endif %}
+
+{% if rest %}
+<details>
+  <summary>{{ t("Approved and rejected") }} ({{ rest|length }})</summary>
+  {% set k = cols(t("Organisation name"), t("Name"), t("Type"), t("Kinds"), t("Status")) %}
+  {% call table(k) %}
+    {% for s, org in rest %}
+    <tr>
+      {{- td(k[0], org) }}{{ td(k[1], s.name) }}{{ td(k[2], placed(s)) }}{{ td(k[3], kinds(dayparts[s.id], s.placement == "screen")) }}{{ td(k[4], status(s)) }}</tr>
+    {% endfor %}
+  {% endcall %}
+</details>
+{% endif %}
+
+<details>
+  <summary>{{ t("Changes to screen addresses") }}</summary>
+{% if changes %}
+  {% set k = cols(t("Time"), t("Slot"), t("Screen"), t("Change"), t("Address or range"), t("By")) %}
+  {% call table(k) %}
+    {% for c in changes %}
+    <tr>
+      {{- td(k[0], c.at.strftime("%m/%d %H:%M:%S"), "nowrap") }}{{ td(k[1], c.slot) }}{{ td(k[2], c.screen) }}
+      {{- td(k[3], t("Allowed") if c.action == "add" else t("Removed")) }}{{ td(k[4], c.network) }}{{ td(k[5], c.by) }}</tr>
+    {% endfor %}
+  {% endcall %}
+{% else %}
+  <p>{{ t("No changes yet.") }}</p>
+{% endif %}
+</details>
+
+<details>
+  <summary>{{ t("Changes to sites") }}</summary>
+{% if site_changes %}
+  {% set k = cols(t("Time"), t("Organisation name"), t("Slot"), t("Change"), t("Sites"), t("By")) %}
+  {% set said = {"add": t("Site added"), "verify": t("Site verified"), "delete": t("Site deleted"), "tick": t("Ticked"), "untick": t("Unticked")} %}
+  {% call table(k) %}
+    {% for c in site_changes %}
+    <tr>
+      {{- td(k[0], (c.at|local).strftime("%m/%d %H:%M:%S"), "nowrap") }}{{ td(k[1], c.org) }}{{ td(k[2], c.slot or "") }}
+      {{- td(k[3], said[c.action]) }}{{ td(k[4], c.host) }}{{ td(k[5], c.by) }}</tr>
+    {% endfor %}
+  {% endcall %}
+{% else %}
+  <p>{{ t("No changes yet.") }}</p>
+{% endif %}
+</details>
+{% endblock %}

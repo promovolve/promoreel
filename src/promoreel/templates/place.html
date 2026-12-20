@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import note with context %}
+{% from "components/day.html" import md, wday with context %}
+{% from "components/swatch.html" import swatch %}
+{% from "components/table.html" import table, td %}
+{% from "components/venue_head.html" import venue_head with context %}
+{% from "_ios.html" import kind, stands with context %}
+{% block title %}{{ t("Book a slot") }} · {{ site }}{% endblock %}
+{% block main %}
+{% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<h1>{{ t("Book a slot") }}</h1>
+{% if venue %}{{ venue_head(venue, owner, kinds, link) }}{% endif %}
+{% if drafts %}
+<ul class="drafts">
+  {% for io, lines, name in drafts %}
+  <li><b>{{ name }}</b>
+    <span class="quiet">{% if lines|length == 1 %}{{ t("1 line") }}{% else %}{{ t("{n} lines").format(n=lines|length) }}{% endif %}</span>
+    <span class="num total">{{ lines|sum(attribute="amount")|money }}</span>
+    <a href="/ios/{{ io.id }}">{{ t("Review and send") }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if error %}{% call note("error") %}{{ error }}{% endcall %}{% endif %}
+<nav class="tabs" aria-label="{{ t("Length") }}">
+  {% for k in ["month", "week", "day"] %}<a href="/book?{{ dict(here, by=k)|urlencode }}"{% if k == by %} aria-current="page"{% endif %}>{{ kind(k) }}</a>{% endfor %}
+</nav>
+<form method="get" action="/book" class="window">
+  {% for name, v in here.items() %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}
+  <input type="hidden" name="by" value="{{ by }}">
+  <label>{{ t("First day") }}<input type="date" name="from" value="{{ columns[0] }}"></label>
+  <button class="plain">{{ t("Show") }}</button>
+</form>
+{% if rows %}
+{% set ns = namespace(heads=[]) %}{% for a, b in spans %}{% set ns.heads = ns.heads + [(wday(a, wd) if by == "day" else md(a) ~ "–" ~ md(b))|string] %}{% endfor %}
+{% set k = cols(t("Kind"), t("Hours"), t("How often"), *ns.heads) %}
+{% call table(k, "place") %}
+  {% for row in rows %}{% set o = row|select|first %}{% set prev = (loop.previtem|select|first) if not loop.first else none %}
+  {% if not prev or prev.slot.id != o.slot.id %}
+  <tbody>
+  <tr class="slot"><th colspan="{{ 3 + columns|length }}" scope="rowgroup"><b>{% if not venue %}{{ o.owner_name }} · {% endif %}{{ o.slot.name }}</b> {{ stands(o) }}</th></tr>
+  {% endif %}
+  <tr>{% call td(k[0]) %}{{ swatch(o.daypart.color) }} <b>{{ o.daypart.name }}</b>{% endcall %}
+    {{- td(k[1], hours_text(o.week, o.daypart.id, wd, t("All day"), t)) }}
+    {%- call td(k[2]) %}{% if o.slot.placement == "screen" %}{{ t("At least {n} plays an hour").format(n=o.daypart.least_plays) }}{% else %}—{% endif %}{% endcall %}
+    {%- for c in row %}{% call td(k[3 + loop.index0]) %}
+      {%- if not c %}
+      {%- elif (c.slot.id, c.daypart.id, c.quote.first) in taken %}<span class="tag">{{ t("In your application") }}</span>
+      {%- elif c.full %}<span class="out">{{ t("Full") }}</span>
+      {%- else %}<form method="post" action="/book/lines">
+        {% for name, v in here.items() %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}
+        <input type="hidden" name="by" value="{{ by }}"><input type="hidden" name="from" value="{{ columns[0] }}">
+        <input type="hidden" name="slot_id" value="{{ c.slot.id }}"><input type="hidden" name="daypart_id" value="{{ c.daypart.id }}">
+        <input type="hidden" name="kind" value="{{ by }}"><input type="hidden" name="first" value="{{ c.quote.first }}">
+        <button class="plain" aria-label="{{ o.slot.name }} · {{ o.daypart.name }} · {{ md(c.quote.first) }}–{{ md(c.quote.last) }}">{{ c.quote.amount|money }}</button>
+      </form>{% endif %}{% endcall %}{% endfor %}</tr>
+  {% if loop.last or (loop.nextitem|select|first).slot.id != o.slot.id %}</tbody>{% endif %}
+  {% endfor %}
+{% endcall %}
+{% else %}
+{% call note("note") %}{{ t("Nothing is on sale here.") }}{% endcall %}
+{% endif %}
+{% endblock %}

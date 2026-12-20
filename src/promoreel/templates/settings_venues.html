@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "components/panel.html" import panel with context %}
+{% from "components/remove.html" import remove %}
+{% block title %}{{ t("Venues") }} · {{ site }}{% endblock %}
+{% from "components/alert.html" import alert %}
+{% from "components/venue_form.html" import venue_form with context %}
+{% block main %}
+<h1>{{ t("Venues") }}</h1>
+<p>{{ t("Where your screens are. Advertisers browse venues to find slots; every field but the name is optional.") }}</p>
+{{ alert(error) }}
+{% for s in venues %}
+{% set failed = editing and editing|string == s.id|string %}
+<div class="venue">
+<p><b>{{ s.name }}</b> <span class="quiet">{{ s.address }}{% if s.kind %} · {{ kinds[s.kind] }}{% endif %}</span></p>
+{% if s.id not in listed %}<p class="hint">{{ t("Advertisers do not see this venue: no slot on sale is in it.") }} {{ t("Pair a screen here on a slot's Screens tab.") }}</p>{% endif %}
+{% call panel("venue-" ~ s.id, t("Edit {name}").format(name=s.name), failed) %}
+{{ venue_form("/settings/venues/" ~ s.id, f if failed else s, f.get("photo") if failed else s.photo) }}
+{{ remove("/settings/venues/" ~ s.id ~ "/delete", t("Delete venue"), t("Delete {name}?").format(name=s.name)) }}
+{% endcall %}
+</div>
+{% endfor %}
+<h2>{{ t("Add a venue") }}</h2>
+{% set adding = f if (f and not editing) else {} %}
+{{ venue_form("/settings/venues", adding, adding.get("photo")) }}
+<script type="module" src="/static/design/photo.js"></script>
+{% endblock %}

@@ -1,0 +1,6 @@
+{#- A date. `names` are the 7 weekday names, Monday first. day: "12/7 (Mon)"; wday: "Mon 12/7";
+    md: "12/7"; days: the wday of each, joined. -#}
+{% macro day(d, names) %}{{ t("{m}/{d} ({wd})").format(m=d.month, d=d.day, wd=names[d.weekday()]) }}{% endmacro %}
+{% macro wday(d, names) %}{{ t("{wd} {m}/{d}").format(wd=names[d.weekday()], m=d.month, d=d.day) }}{% endmacro %}
+{% macro md(d) %}{{ t("{m}/{d}").format(m=d.month, d=d.day) }}{% endmacro %}
+{% macro days(ds, names) %}{% for d in ds %}{{ wday(d, names) }}{% if not loop.last %}{{ t(", ") }}{% endif %}{% endfor %}{% endmacro %}

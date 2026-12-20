@@ -1,0 +1,17 @@
+{
+  "name": "promoreel-design",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.3",
+    "typescript": "^7.0.2",
+    "vite": "8.3.4",
+    "vitest": "4.1.12"
+  }
+}

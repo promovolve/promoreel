@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import note with context %}
+{% from "_items.html" import io_name with context %}
+{% from "_ios.html" import status with context %}
+{% from "_ledger.html" import stagebar with context %}
+{% block title %}{{ t("Overview") }}{% if session.sides|length > 1 %} · {{ t(session.side|side_label) }}{% endif %} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% from "components/part.html" import part %}
+{% from "components/figure.html" import figure, figures, amount %}
+{#- What needs this side today: a section per question, a row per count with the page it links to -#}
+{% macro many(n, one, more) %}{{ t(one) if n == 1 else t(more).format(n=n) }}{% endmacro %}
+{% set label = {
+  "answer": t("Needs your answer"), "drafts": t("Unsent drafts"), "stripe": t("Set up Stripe to sell"),
+  "closed": t("Declined or expired in the last 7 days"), "stopped": t("Ads the owner stopped in the last 7 days"),
+  "orgs": t("Organisations waiting for approval"), "sides": t("Requests to add a side"),
+  "slots": t("Slots waiting for approval"), "review": t("Under-delivered days"),
+} %}
+{% macro count(what, n) %}{% if what in ("answer", "drafts", "closed", "stopped") %}{{ many(n, "1 IO", "{n} IOs") }}{% elif what == "review" %}{{ many(n, "1 day", "{n} days") }}{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro row(text, n, href, shown, note="") %}<li>{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}<span>{{ text }}</span>{% endif %}{{ note }}<span class="num total">{{ shown }}</span></li>{% endmacro %}
+{% macro rows(items) %}{% for what, n, href in items if n %}{{ row(label[what], n, href, count(what, n)) }}{% endfor %}{% endmacro %}
+{#- Every IO with another organisation not finished yet, as its page sums it up: from waiting for an
+    answer to settling. `href`: the list the heading opens ("" for none); `money`: the two money columns -#}
+{% macro running(items, href, money, advertiser) %}{% if items %}
+<section class="running" aria-labelledby="ios">
+<h2 id="ios">{% if href %}<a href="{{ href }}">{{ t("Insertion orders") }}</a>{% else %}{{ t("Insertion orders") }}{% endif %}</h2>
+{% set k = cols(t("IO"), t("Status"), t("Dates"), Col(t("Delivered"), true), Col(money[0], true), Col(money[1], true)) %}
+{% call table(k) %}
+  {% for x in items %}{% set on = x.state not in ("pending", "scheduled") %}
+  <tr>
+    {{- td(k[0], io_name(x.video, x.href, x.name, [t("No. {number}").format(number=x.number) if x.number, x.other]|select|join(" · "))) }}
+    {%- call td(k[1]) %}{{ status(x.state, advertiser) }}{{ stagebar([("settled", x.n_days.settled), ("review", x.n_days.review), ("upcoming", x.n_days.waiting)]) }}{% endcall %}
+    {%- call td(k[2]) %}{{ x.first|mdw }}{% if x.last != x.first %}〜{{ x.last|mdw }}{% endif %}{% endcall %}
+    {%- call td(k[3]) %}{% if x.screens and on and x.delivery.measured %}{{ "%d%%"|format(x.delivery.pct) if x.delivery.pct is not none else "%d / %d"|format(x.delivery.ok, x.delivery.measured) }}{% else %}—{% endif %}{% endcall %}
+    {{- td(k[4], x.money[0]|money) }}{{ td(k[5], x.money[1]|money) }}</tr>{% endfor %}
+{% endcall %}
+</section>
+{% endif %}{% endmacro %}
+{#- First run: the steps to a first deal, the done ones marked -#}
+{% macro steps(items, done) %}
+{% call part("start", t("Getting started")) %}
+  <ol class="steps">{% for text, href in items %}
+    <li>{% if href and loop.index0 >= done %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% if loop.index0 < done %} <span class="quiet">{{ t("Done") }}</span>{% endif %}</li>{% endfor %}
+  </ol>
+{% endcall %}
+{% endmacro %}
+{#- Calm only for this side when another side has work waiting below -#}
+{% macro calm() %}<p class="quiet">{{ t("Nothing needs you as {side}.").format(side=t(session.side|side_label)) if others else t("Nothing needs you today.") }}</p>{% endmacro %}
+{% block main %}
+{% set side = session.side %}
+{% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<h1>{{ t("{wd} {m}/{d}").format(wd=wd[day.weekday()], m=day.month, d=day.day) }}{% if session.sides|length > 1 %} <span class="quiet">{{ t(side|side_label) }}</span>{% endif %}</h1>
+
+{% if side == "owner" %}
+{% set m = data.money %}
+{% set what, n, href = data.needs[0] %}
+{% set due %}{% if data.due %}<span class="quiet">{{ t("Expires") }} <span class="nowrap">{{ t("{day} {time}").format(day=t("{wd} {m}/{d}").format(wd=wd[data.due.weekday()], m=data.due.month, d=data.due.day), time=data.due.strftime("%H:%M")) }}</span></span>{% endif %}{% endset %}
+{% set needs %}{% if n %}{{ row(label[what], n, href, count(what, n), due) }}{% endif %}{{ rows(data.needs[1:]) }}{% endset %}
+<div class="overview">
+{#- the lead: all that is still to come to the owner (the settled is on its Stripe balance); its two stages under it -#}
+{% set lead %}<a href="/payable">{{ t("Earnings") }}</a>{% endset %}
+{% call part("money", lead, "lead") %}<div>{{ figure(t("Still to come"), (m.upcoming + m.review)|money) }}<p class="quiet">{{ t("Still to air and being checked, together.") ~ (" " ~ t("Some days being checked have no amount until the check.") if m.review_unknown else "") }}</p>{% call figures() %}{{ amount(t("Still to air"), m.upcoming|money) }}{{ amount(t("Being checked"), (m.review|money if m.review or not m.review_unknown else "") ~ (t(", ") if m.review and m.review_unknown else "") ~ (t("Amount known after the check") if m.review_unknown else "")) }}{% endcall %}</div>{% endcall %}
+<div>
+{#- what today's airing brings it, after Promoreel's fee -#}
+{% set amount_, fee = data.today %}
+{{ figure(t("Earned today"), (amount_ - fee)|money, "today") }}
+{% if amount_ %}<p class="quiet">{{ t("Total {total} − fee {fee}").format(total=amount_|money, fee=fee|money) }}</p>{% endif %}
+{% if not needs|trim %}{{ calm() }}{% endif %}
+{% if needs|trim %}{% call part("needs", t("Needs you"), "now") %}<ul class="drafts">{{ needs }}</ul>{% endcall %}{% endif %}
+</div></div>
+{{ running(data.ios, "/inbox" if session.role == "admin" else "", [t("Still to come"), t("Settled")], false) }}
+
+{% elif side == "advertiser" %}
+{% set m = data.money %}
+{% set needs = rows(data.needs) %}
+{% if data.no_card %}{% call note("advisory") %}{{ t("Add a card on Wallet first.") }} <a href="/wallet">{{ t("Wallet") }}</a>{% endcall %}{% endif %}
+<div class="overview">
+{% set lead %}<a href="/wallet">{{ t("Wallet") }}</a>{% endset %}
+{% call part("money", lead, "lead") %}<div>{{ figure(t("Held for IOs"), m.held|money) }}<p class="quiet">{{ t("Held for the IOs you have sent, including days not aired yet.") }}</p>{% call figures() %}{{ amount(t("Refund due"), t("Refund known after the check") if m.refund_unknown else m.refund_due|money) }}{% endcall %}</div>{% endcall %}
+<div>{% if data.started is not none %}{{ steps([(t("Find a slot and book it"), "/venues"), (t("Make a creative"), "/ads"), (t("Send the IO to the owner"), "")], data.started) }}
+{% elif not needs|trim %}{{ calm() }}{% endif %}
+{% if needs|trim %}{% call part("needs", t("Needs you"), "now") %}<ul class="drafts">{{ needs }}</ul>{% endcall %}{% endif %}
+</div></div>
+{{ running(data.ios, "/ios", [t("Held for an IO"), t("Spent")], true) }}
+
+{% elif side == "operator" %}
+{#- data: orgs, sides, slots (approvals), then review (money) -#}
+{% set needs = rows(data[:3]) %}
+{% if not needs|trim %}{{ calm() }}{% endif %}
+{% if needs|trim %}{% call part("needs", t("Needs you"), "now") %}<ul class="drafts">{{ needs }}</ul>{% endcall %}{% endif %}
+{#- under-delivered days are the operator's work too: the お金 badge counts them -#}
+{% set owed = rows(data[3:]) %}{% if owed|trim %}{% call part("money", t("Money"), "now") %}<ul class="drafts">{{ owed }}</ul>{% endcall %}{% endif %}
+{% endif %}
+
+{#- Another side's work: each row opens its page, which opens as that side -#}
+{% for s, items in others %}{% set theirs = rows(items) %}{% if theirs|trim %}{% call part("as-" ~ s, t("As {side}").format(side=t(s|side_label)), "other") %}<ul class="drafts">{{ theirs }}</ul>{% endcall %}{% endif %}{% endfor %}
+{% endblock %}

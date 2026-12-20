@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% block title %}{{ t("Set up") }}{% endblock %}
+{% block main %}
+<h1>{{ t("Set up") }}</h1>
+{{ alert(error) }}
+<form method="post" action="/setup">
+  <label>{{ t("Setup code") }} <input name="code" required autocomplete="off" spellcheck="false"><small>{{ t("In the server's log when it starts, or PROMOREEL_SETUP_TOKEN.") }}</small></label>
+  <label>{{ t("Site name") }} <input name="name" required maxlength="60" value="{{ f.name or '' }}"></label>
+  <label>{{ t("Operator's email") }} <input name="email" type="email" maxlength="254" required autocomplete="email" value="{{ f.email or '' }}"></label>
+  <label>{{ t("Currency") }} <select name="currency">
+    {%- for c in currencies %}<option{% if c == f.currency %} selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select><small>{{ t("Can't be changed later.") }}</small></label>
+  <label>{{ t("Timezone") }} <select name="timezone">
+    {%- for z in zones %}<option{% if z == f.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}
+  </select></label>
+  <button>{{ t("Set up") }}</button>
+</form>
+{% endblock %}

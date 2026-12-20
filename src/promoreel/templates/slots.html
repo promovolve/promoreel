@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Slots") }} · {{ site }}{% endblock %}
+{% from "_terms.html" import status, kinds, fields with context %}
+{% from "components/alert.html" import alert %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Slots") }}</h1>
+{% if paired or find is defined %}
+<form method="get" action="/slots" class="find"><label>{{ t("Find a screen by the ID it shows") }} <input name="find" value="{{ find or '' }}" required maxlength="36" placeholder="A3F9"></label> <button>{{ t("Search") }}</button></form>
+{% if find is defined %}{% if found %}<ul>{% for id, name, slot_id, slot_name in found %}<li><a href="/slots/{{ slot_id }}/screens#screen-{{ id }}">{{ slot_name }} · {{ name }} <span class="quiet">{{ id|screen_id }}</span></a></li>{% endfor %}</ul>
+{% else %}<p>{{ t("No screen has that ID.") }}</p>{% endif %}{% endif %}
+{% endif %}
+<div id="slot-list" hx-get="/slots?n={{ n }}" hx-trigger="every 5s" hx-select="#slot-list" hx-swap="outerHTML">
+{% if slots %}
+{% set k = cols(t("Name"), t("Type"), Col(t("Screen count"), true), t("Next 30 days"), Col(t("Waiting for your answer"), true)) %}
+{% call table(k) %}
+  {% for s in slots %}
+  {% set x = sold[s.id] %}
+  <tr>
+    {%- call td(k[0]) %}<a href="/slots/{{ s.id }}">{{ s.name }}</a>{% if s.status != "active" %} <span class="tag">{{ status(s) }}</span>{% endif %}<small>{{ kinds(dayparts[s.id], s.placement == "screen") }}</small>{% endcall %}
+    {{- td(k[1], t("Screen") if s.placement == "screen" else t("Web page")) }}{{ td(k[2], paired[s.id] if s.id in paired else "—") }}
+    {{- td(k[3], t("{sold} / {total} position-days").format(sold=x.sold, total=x.total)) }}{{ td(k[4], t("{n} waiting").format(n=x.pending)) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}
+<p>{{ t("You have no slots yet.") }}</p>
+{% endif %}
+</div>
+<h2>{{ t("New slot") }}</h2>
+{{ alert(error) }}
+<form method="post" action="/slots">
+{{ fields(f) }}
+<button>{{ t("Create") }}</button>
+</form>
+{% endblock %}

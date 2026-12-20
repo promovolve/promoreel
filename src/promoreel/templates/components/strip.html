@@ -1,0 +1,34 @@
+{#- The dates an advertiser searched, drawn for one kind (`o`, an Offerable; `wd`, 7 weekday names from
+    Monday): an hour lane per date for a week or less, month calendars beyond. A cell is "on" where
+    the kind can be bought (its own colour), "full" where no position is left or the kind is closed,
+    and blank where the kind doesn't air. The picture is hidden from screen readers; the sentence
+    after it says the same. With `mine` (a set of dates, the IO page) a date is "this IO" (its own colour)
+    unless the others already fill it ("full", as above); no sentence. `sold_out` (a set of dates, week mode only) adds a column with a SOLD stamp
+    after those lanes. -#}
+{% macro strip(o, wd, mine=none, sold_out=none) -%}
+{%- set closed = o.daypart.closed -%}
+{%- if o.dates|length <= 7 -%}
+<div class="strip{{ ' stamped' if sold_out is not none }}" aria-hidden="true"><span></span><span class="axis">{% for h in range(24) %}<span>{{ h if h % 6 == 0 }}</span>{% endfor %}</span>{% if sold_out is not none %}<span></span>{% endif %}
+{%- for d in o.dates %}<b>{{ t("{d} ({wd})").format(d=d.day, wd=wd[d.weekday()]) }}</b><span class="lane" data-day="{{ d }}">
+  {%- for h in range(24) %}{% if o.days[d].get(h) != o.daypart.id %}<i></i>{% elif mine is not none %}{% if d in o.full %}<i class="full"></i>{% elif d in mine %}<i class="mine" style="--k:{{ o.daypart.color }}"></i>{% else %}<i></i>{% endif %}{% elif closed or d in o.full %}<i class="full"></i>{% else %}<i class="on" style="background:{{ o.daypart.color }}"></i>{% endif %}{% endfor %}</span>
+  {%- if sold_out is not none %}{% if d in sold_out %}<em class="stamp">{{ t("SOLD") }}</em>{% else %}<span></span>{% endif %}{% endif %}
+{%- endfor %}</div>
+{%- else -%}
+{% if o.dates|length > 62 %}<details><summary>{{ t("See the calendar") }}</summary>{% endif %}
+<div class="strip cal" aria-hidden="true">
+{%- for d in o.dates %}
+  {%- if loop.first or d.day == 1 %}{% if not loop.first %}</div>{% endif %}<div class="month"><strong>{{ t("{m}/{y}").format(m=d.month, y=d.year) }}</strong>
+    {%- for name in wd %}<b>{{ name }}</b>{% endfor %}{% for _ in range(d.weekday()) %}<span></span>{% endfor %}
+  {%- endif %}
+  {%- if d not in o.quote.days %}<i data-day="{{ d }}">{{ d.day }}</i>
+  {%- elif mine is not none %}<i data-day="{{ d }}" class="{{ 'full' if d in o.full else 'mine' if d in mine else '' }}" style="--k:{{ o.daypart.color }}">{{ d.day }}</i>
+  {%- elif closed or d in o.full %}<i data-day="{{ d }}" class="full">{{ d.day }}</i>
+  {%- else %}<i data-day="{{ d }}" class="on" style="background:{{ o.daypart.color }}">{{ d.day }}</i>{% endif %}
+  {%- if loop.last %}</div>{% endif %}
+{%- endfor %}</div>
+{% if o.dates|length > 62 %}</details>{% endif %}
+{%- endif %}
+{%- set ns = namespace(open=[], full=[]) %}
+{%- for d in o.quote.days %}{% if d in o.full %}{% set ns.full = ns.full + [t("{wd} {m}/{d}").format(wd=wd[d.weekday()], m=d.month, d=d.day)] %}{% elif wd[d.weekday()] not in ns.open %}{% set ns.open = ns.open + [wd[d.weekday()]] %}{% endif %}{% endfor -%}
+{% if mine is none %}<span class="sr">{% if closed %}{{ t("Not on sale") }}{% elif ns.open %}{{ t("Open on {days}").format(days=ns.open|join(t(", "))) }}{% if ns.full %}{{ t("; ") }}{{ t("full on {days}").format(days=ns.full|join(t(", "))) }}{% endif %}{% else %}{{ t("Full on {days}").format(days=ns.full|join(t(", "))) }}{% endif %}</span>{% endif %}
+{%- endmacro %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Passkeys") }} · {{ site }}{% endblock %}
+{% from "components/alert.html" import alert %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Passkeys") }}</h1>
+{{ alert(error) }}
+{% set k = cols(t("Device"), t("Added"), t("Last used"), Col(t("Remove"), cls="act")) %}
+{% call table(k) %}
+  {% for p in keys %}
+  <tr>{{ td(k[0], p.device or "—") }}{{ td(k[1], (p.created_at|local).strftime("%Y-%m-%d")) }}{{ td(k[2], (p.last_used_at|local).strftime("%Y-%m-%d") if p.last_used_at else "—") }}
+    {%- call td(k[3]) %}{% if keys|length > 1 %}<form method="post" action="/account/passkeys/{{ p.id.hex() }}/remove" onsubmit='return confirm({{ t("Remove this passkey? Your other devices are signed out.")|tojson }})'><button class="plain">{{ t("Remove") }}</button></form>{% endif %}{% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% if link %}
+<p>{{ t("Scan with your phone, or open this link on the other device:") }}</p>
+<div class="qr" data-qr="{{ link }}" data-name="{{ t('Passkey link') }}"></div>
+<script type="module" src="/static/design/qr.js"></script>
+<p><input readonly size="60" value="{{ link }}" onfocus="this.select()"></p>
+<p>{{ t("Works once, for 24 hours.") }}</p>
+{% else %}
+<form method="post" action="/account/passkeys/link"><button>{{ t("Add a passkey on another device") }}</button></form>
+{% endif %}
+{% endblock %}

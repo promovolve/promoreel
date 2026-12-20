@@ -1,0 +1,124 @@
+"""Venues: an owner's Settings → 店舗, and the advertiser's directory of them."""
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from promoreel import assets, routes_start, venues
+from promoreel.i18n import t
+from promoreel.pages import (
+    form,
+    local,
+    locale_of,
+    render,
+    require_advertiser,
+    require_owner_admin,
+    same_origin,
+)
+from promoreel.sessions import Session
+from promoreel.venues import VenueError
+
+PHOTO_EXTS = ("png", "jpg", "jpeg", "webp")
+
+
+async def checked_photo(request: Request, conn: Any, value: str | None) -> str | None:
+    """`value` as this app's stored photo path; None for none. Anything not uploaded here, or
+    not a png, jpeg or webp, is refused."""
+    if not value:
+        return None
+    path = request.app.state.media.stored(value)
+    name = path.rsplit("/", 1)[-1] if path else ""
+    sha256, _, ext = name.partition(".")
+    if not (path and ext in PHOTO_EXTS and await assets.registered(conn, sha256, ext)):
+        raise VenueError("Upload the photo again.")
+    return path
+
+
+def router() -> APIRouter:
+    r = APIRouter()
+    guard = Depends(require_owner_admin)
+    ok = Depends(same_origin)
+
+    async def settings_page(
+        request: Request, session: Session, status: int = 200, **ctx: Any
+    ) -> HTMLResponse:
+        assert session.org
+        async with request.app.state.db().connection() as conn:
+            mine = await venues.org_venues(conn, session.org.id)
+            listed = await venues.listed(conn, session.org.id)
+            kinds = await venues.kind_names(conn, locale_of(request))
+        return render(
+            request, "settings_venues.html", status, venues=mine, listed=listed,
+            prefectures=venues.PREFECTURES, kinds=kinds, **ctx,
+        )  # fmt: skip
+
+    async def save(request: Request, session: Session, venue_id: UUID | None) -> Any:
+        assert session.org
+        fields = await form(request)
+        try:
+            async with request.app.state.db().connection() as conn:
+                values = venues.parse(fields, await venues.kind_names(conn, "en"))
+                photo = None if "remove_photo" in fields else values["photo"]
+                values["photo"] = await checked_photo(request, conn, photo)
+                if venue_id is None:
+                    await venues.create(conn, session.org.id, values)
+                else:
+                    await venues.update(conn, session.org.id, venue_id, values)
+        except VenueError as e:
+            error = t(str(e), locale_of(request))
+            if fields.get("next") == "/start":  # the setup wizard's step
+                return await routes_start.page(
+                    request, session, 400, "screen", error=error, f=fields
+                )
+            return await settings_page(
+                request, session, 400, error=error, f=fields, editing=venue_id
+            )
+        return RedirectResponse(local(fields.get("next", ""), "/settings/venues"), 303)
+
+    @r.get("/settings/venues", response_class=HTMLResponse)
+    async def settings(request: Request, session: Session = guard):
+        return await settings_page(request, session)
+
+    @r.post("/settings/venues", dependencies=[ok], response_model=None)
+    async def add(request: Request, session: Session = guard):
+        return await save(request, session, None)
+
+    @r.post("/settings/venues/{venue_id}", dependencies=[ok], response_model=None)
+    async def edit(request: Request, venue_id: UUID, session: Session = guard):
+        return await save(request, session, venue_id)
+
+    @r.post("/settings/venues/{venue_id}/delete", dependencies=[ok], response_model=None)
+    async def remove(request: Request, venue_id: UUID, session: Session = guard):
+        assert session.org
+        try:
+            async with request.app.state.db().connection() as conn:
+                await venues.delete(conn, session.org.id, venue_id)
+        except VenueError as e:  # screens still stand there
+            return await settings_page(
+                request, session, 400, error=e.translated(locale_of(request))
+            )
+        return RedirectResponse("/settings/venues", 303)
+
+    @r.get("/venues", response_class=HTMLResponse)
+    async def find(request: Request, session: Session = Depends(require_advertiser)):
+        """The advertiser's directory: venues, then slots in no venue, filtered by the query."""
+        q = request.query_params
+        p = q.get("prefecture", "")
+        prefecture = int(p) if p.isdecimal() and 1 <= int(p) <= len(venues.PREFECTURES) else None
+        placement = q.get("placement") if q.get("placement") in ("screen", "page") else None
+        async with request.app.state.db().connection() as conn:
+            kinds = await venues.kind_names(conn, locale_of(request))
+            kind = q.get("kind") if q.get("kind") in kinds else None
+            areas = await venues.areas(conn)
+            city = q.get("city", "")  # dropped when not in the prefecture, as after changing it
+            city = city if city in areas.get(prefecture or 0, []) else ""
+            cards = await venues.directory(conn, prefecture, city, kind, placement)
+        return render(
+            request, "venues.html", cards=cards, areas=areas, prefectures=venues.PREFECTURES,
+            kinds=kinds, f={"prefecture": prefecture, "city": city, "kind": kind,
+                                   "placement": placement},
+        )  # fmt: skip
+
+    return r

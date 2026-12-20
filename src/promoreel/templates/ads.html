@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "components/remove.html" import remove %}
+{% from "_items.html" import poster with context %}
+{#- an owner's are the videos its own playlists play; an advertiser's are what it books -#}
+{% set retail = session.side == "owner" %}
+{% block title %}{{ t("Videos") if retail else t("Creatives") }} · {{ site }}{% endblock %}
+{% block main %}
+{%- macro when(d) %}{{ (d|local).strftime("%m/%d %H:%M") }}{% endmacro -%}
+<div class="head">
+  <h1>{{ t("Videos") if retail else t("Creatives") }}</h1>
+  <form method="post" action="/ads{{ side_q }}"><button>{{ t("New video") if retail else t("New creative") }}</button></form>
+</div>
+{% if ads %}
+<ul class="items">
+  {% for ad, versions in ads %}
+  {% set latest = versions[0] if versions else none %}
+  {#- what an advertiser books (an owner: puts on screens) is the newest version, not the design -#}
+  {#- saved since it was last made a version: what plays hasn't these edits -#}
+  {% set status = "draft" if not latest else "changed" if ad.behind else "ready" %}
+  {% set design = "/design/" ~ ad.id ~ side_q %}
+  <li class="item">
+    {#- the name and its frame are the way into the editor -#}
+    {% if session.viewing %}{{ poster(media_url(latest.video_url) if latest else "") }}{% else %}<a href="{{ design }}" tabindex="-1" aria-hidden="true">{{ poster(media_url(latest.video_url) if latest else "") }}</a>{% endif %}
+    <div class="what">
+      {% if session.viewing %}<span class="name">{{ ad.name }}</span>{% else %}<a class="name" href="{{ design }}">{{ ad.name }}</a>{% endif %}
+      <span class="tag {{ status }}"><span class="sr">{{ t("Status") }}: </span>{{ t("In progress") if status == "draft" else (t("Changed, not on screens yet") if retail else t("Changed since this version")) if status == "changed" else t("Ready for screens") if retail else t("Bookable") }}</span>
+      <div class="meta">
+        {% if ad.project %}{{ t("Last saved") }} {{ when(ad.updated_at) }}{% elif not versions %}{{ t("Not saved yet") }}{% endif %}
+        {%- if latest and not retail %}{% if ad.project %} · {% endif %}{{ t("Version") }} {{ when(latest.created_at) }} · {{ latest.video_name or t("Video") }}{% endif %}
+      </div>
+      {#- an advertiser's edits since: bookings still play the older version -#}
+      {% if status == "changed" and not retail %}<p class="hint">{{ t("Bookings play the {when} version. Your edits reach them once you press “Make a new version” in the editor.").format(when=when(latest.created_at)) }}</p>{% endif %}
+    </div>
+    {% if ad.id in playing %}{#- remove_ad refuses it: say why where the button is -#}
+    <p class="remove"><button type="button" class="danger" disabled aria-describedby="playing-{{ ad.id }}">{{ t("Delete") }}</button> <span class="quiet" id="playing-{{ ad.id }}">{{ t("In the playlist of") }} {% for sid, name, reel in playing[ad.id] %}<a href="/slots/{{ sid }}/own{{ side_q }}">{{ name }}・{{ reel or t("Usual playlist") }}</a>{{ ", " if not loop.last }}{% endfor %}</span></p>
+    {% else %}{{ remove("/ads/" ~ ad.id ~ "/delete" ~ side_q, t("Delete"), t("Delete it? It can't be undone.")) }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty"><p>{{ t("You have no videos yet. Make one with “New video”.") if retail else t("You have no creatives yet. Make one with “New creative”.") }} {{ t("A video here can carry layers, such as a QR code or a question. Once it is ready, you can put it in your own slots' playlists.") if retail else t("A creative is a video with layers on it, such as a QR code or a question. Once it is ready to book, you can offer it to an owner's screens and web pages.") }}</p>
+</div>
+{% endif %}
+{% endblock %}

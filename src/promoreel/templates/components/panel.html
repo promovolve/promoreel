@@ -1,0 +1,10 @@
+{#- A larger form behind an ordinary button: it opens over the page (a popover, no script) with
+    its own heading and a Close. `open`: a refused submit shows it again (`data-open`, menu.js). -#}
+{% macro panel(id, label, open=false) -%}
+<button type="button" class="plain" popovertarget="{{ id }}">{{ label }}</button>
+<div popover id="{{ id }}" class="sheet"{% if open %} data-open{% endif %} aria-labelledby="{{ id }}-h">
+  <h3 id="{{ id }}-h">{{ label }}</h3>
+  {{ caller() }}
+  <button type="button" class="link" popovertarget="{{ id }}" popovertargetaction="hide">{{ t("Close") }}</button>
+</div>
+{%- endmacro %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import note with context %}
+{% block title %}{{ t("Find a slot") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Find a slot") }}</h1>
+<p><a href="/book">{{ t("All venues") }}</a></p>
+<form method="get" action="/venues" class="bar">
+  <div class="three">
+    <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
+      {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
+    </select></label>
+    {% if f.prefecture %}
+    <label>{{ t("City") }}<select name="city"><option value="">{{ t("Any") }}</option>
+      {% for c in areas.get(f.prefecture, []) %}<option value="{{ c }}"{% if f.city == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select></label>
+    {% endif %}
+    <label>{{ t("Venue type") }}<select name="kind"><option value="">{{ t("Any") }}</option>
+      {% for k, label in kinds.items() %}<option value="{{ k }}"{% if f.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>{{ t("Type") }}<select name="placement"><option value="">{{ t("Any") }}</option>
+      <option value="screen"{% if f.placement == "screen" %} selected{% endif %}>{{ t("Screen") }}</option>
+      <option value="page"{% if f.placement == "page" %} selected{% endif %}>{{ t("Web page") }}</option>
+    </select></label>
+  </div>
+  <button>{{ t("Search") }}</button>
+</form>
+{% if cards %}
+<ul class="cards">
+  {% for c in cards %}
+  {% if c.venue %}{% set s = c.venue %}
+  <li class="card"><a href="/book?venue={{ s.id }}">
+    {% if s.photo %}<img src="{{ media_url(s.photo) }}" alt="" class="venue-photo">{% endif %}
+    <b>{{ s.name }}</b>
+    <span>{{ c.owner }}{% if s.kind %} · {{ kinds[s.kind] }}{% endif %}</span>
+    {% if s.prefecture %}<span class="quiet">{{ prefectures[s.prefecture - 1] }}{{ s.city }}</span>{% endif %}
+    <span class="quiet">{{ t("1 slot") if c.slots == 1 else t("{n} slots").format(n=c.slots) }}</span>
+  </a></li>
+  {% else %}
+  <li class="card"><a href="/book?slot={{ c.slot.id }}">
+    <b>{{ c.owner }}</b>
+    <span>{{ c.slot.name }}</span>
+    <span class="quiet">{{ t("Screen") if c.slot.placement == "screen" else t("Web page") }}{% if c.sites %} {{ c.sites|map("host")|join(" · ") }}{% endif %}</span>
+  </a></li>
+  {% endif %}
+  {% endfor %}
+</ul>
+{% else %}
+{% call note("note") %}{{ t("Nothing matches. Clear a filter to see more.") }}{% endcall %}
+{% endif %}
+{% endblock %}

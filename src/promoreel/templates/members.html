@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Organisation") }} · {{ site }}{% endblock %}
+{% from "components/alert.html" import alert, note with context %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Organisation") }}</h1>
+{{ alert(error, notice) }}
+{% if link %}
+<p>{{ t("Invite link") }}</p>
+<p><input readonly size="60" value="{{ link }}" onfocus="this.select()"></p>
+<p>{{ t("Works once, for 24 hours.") }}</p>
+{% endif %}
+<h2>{{ t("Members") }}</h2>
+{% set k = cols(t("Name"), t("Email"), t("Role")) + ([Col(t("Remove"), cls="act")] if session.role == "admin" else []) %}
+{% call table(k) %}
+  {% for m in members %}
+  <tr>
+    {{- td(k[0], m.user.display_name) }}{{ td(k[1], m.user.email) }}{{ td(k[2], t("Admin") if m.role == "admin" else t("Member")) }}
+    {%- if session.role == "admin" %}{% call td(k[3]) %}{% if m.user.id != session.user.id and not m.user.operator %}<form method="post" action="/org/members/{{ m.user.id }}/remove" onsubmit='return confirm({{ t("Remove this member? Their account is deleted.")|tojson }})'><button class="plain">{{ t("Remove") }}</button></form>{% endif %}{% endcall %}{% endif %}</tr>
+  {% endfor %}
+{% endcall %}
+{% if session.role == "admin" %}
+<form method="post" action="/org/invites"><button>{{ t("Invite a member") }}</button></form>
+{% endif %}
+{% if session.role == "admin" and session.org.side != "both" %}
+{% if waiting %}
+<p>{{ t("Your request is waiting for review.") }}</p>
+{% else %}
+{% if rejected %}{% call note("error") %}{{ t("Your request was not approved:") }} {{ rejected }}{% endcall %}{% endif %}
+{% set missing = "owner" if session.org.side == "advertiser" else "advertiser" %}
+<form method="post" action="/org/side-request" id="side-request">
+  <input type="hidden" name="side" value="{{ missing }}">
+  <label>{{ t("Message (optional)") }} <input name="message" maxlength="500"></label>
+  <button>{{ t("Ask to also be an owner") if missing == "owner" else t("Ask to also be an advertiser") }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% if session.role == "admin" and session.org.status == "active" and not session.user.operator %}
+<p><a href="/org/leave">{{ t("Leave") }}</a></p>
+{% endif %}
+{% endblock %}

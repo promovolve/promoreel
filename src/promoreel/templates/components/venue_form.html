@@ -1,0 +1,23 @@
+{#- A venue's fields and Save, to add one or change it. `next`: where a save goes on to; `hx`: htmx draws the page part it names again. Needs `with context` (prefectures, kinds; photo.js on the page). -#}
+{% macro venue_form(action, v, photo, next="", hx="") %}
+<form method="post" action="{{ action }}" class="venue"{% if hx %} hx-post="{{ action }}" {{ hx|safe }}{% endif %}>
+{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+<label>{{ t("Venue name") }}<input name="name" value="{{ v.name }}" required></label>
+<div class="three">
+<label>{{ t("Prefecture") }}<select name="prefecture"><option value=""></option>
+{% for p in prefectures %}<option value="{{ loop.index }}"{% if v.prefecture|string == loop.index|string %} selected{% endif %}>{{ p }}</option>{% endfor %}
+</select></label>
+<label>{{ t("City") }}<input name="city" value="{{ v.city }}"></label>
+<label>{{ t("Street and building") }}<input name="street" value="{{ v.street }}"></label>
+</div>
+<label>{{ t("Venue type") }}<select name="kind"><option value=""></option>
+{% for k, label in kinds.items() %}<option value="{{ k }}"{% if v.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>
+<label>{{ t("About the venue") }}<textarea name="about" maxlength="400" rows="3">{{ v.about }}</textarea></label>
+<label>{{ t("Photo") }}<input type="file" accept="image/png,image/jpeg,image/webp" data-photo></label>
+<input type="hidden" name="photo" value="{{ photo or '' }}">
+{% if photo %}<img src="{{ media_url(photo) }}" alt="" class="venue-photo">
+<label class="check"><input type="checkbox" name="remove_photo"> {{ t("Remove the photo") }}</label>{% endif %}
+<button>{{ t("Save") }}</button>
+</form>
+{% endmacro %}

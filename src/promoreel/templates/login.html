@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import note with context %}
+{% block title %}{{ t("Sign in") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Sign in") }}</h1>
+{% if sent %}{% call note("status") %}{{ t("Thanks. You can sign in once the operator approves your organisation.") }}{% endcall %}{% endif %}
+<form data-passkey="login"{% if next %} data-next="{{ next }}"{% endif %}>
+  <button>{{ t("Sign in with your passkey") }}</button>
+  <p class="error" role="alert"></p>
+</form>
+<p>{{ t("No account yet?") }} <a href="/signup">{{ t("Sign up") }}</a></p>
+{% endblock %}

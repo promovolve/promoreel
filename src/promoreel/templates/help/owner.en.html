@@ -1,0 +1,148 @@
+{#- The owner's help. Chapter ids match owner.ja.html (a test checks). A chapter per screen;
+    help opens at the chapter of the screen you are on (_CHAPTERS in pages.py) -#}
+{{ toc([("intro", "Getting started"), ("inbox", "IOs"), ("slots", "Slots"), ("ads", "Videos"), ("notices", "Notices"), ("earnings", "Earnings"), ("account", "Organisation and integration"), ("trouble", "When something goes wrong")]) }}
+
+<section id="intro"><h2>Getting started</h2>
+<p>On {{ site }} you sell the ad space of your screens and web pages (slots) to advertisers. A booking reaches you as an IO; accepting it confirms the airing. Days that have aired are settled, and Stripe pays your earnings out to your bank.</p>
+<p>Until setup is done, Overview and Slots open <kbd>Getting started</kbd>, one step at a time: <kbd>Venue</kbd>, <kbd>Screen slot</kbd>, <kbd>Operator's approval</kbd>, <kbd>Pairing</kbd>; or, under <kbd>Web pages</kbd>, one web slot. It is done once a screen connects or a web slot is made.</p>
+<h3>How it goes</h3>
+<ol>
+  <li><b>Make a slot</b>: under Slots, set its name, advertisers, prices, type and timezone and press <kbd>Create</kbd>; adjust its kinds and timetable if you need to.</li>
+  <li><b>Operator approval</b>: until it is approved, advertisers can't book it.</li>
+  <li><b>Answer IOs</b>: on IOs, press <kbd>Accept</kbd> or <kbd>Decline</kbd>.</li>
+  <li><b>Airing</b>: a screen plays on its paired screens; a web page shows where you pasted the snippet.</li>
+  <li><b>Settlement and payout</b>: Earnings shows how much is at which stage.</li>
+</ol>
+<h3>The menu</h3>
+<p>The menu on the left (<kbd>Menu</kbd> on a tablet held upright) lists the owner's screens; a number is how many need you. At the bottom are your organisation and email, <kbd>Organisation</kbd> and <kbd>Integration</kbd> (admins only), the language and <kbd>Sign out</kbd>. An organisation that is an advertiser too switches between <kbd>Advertiser</kbd> and <kbd>Owner</kbd> there.</p>
+<p>Overview lists what needs you, what is still to come to you and its stages, and the ads on air.</p>
+<h3>Terms</h3>
+<dl class="terms">
+  <dt>IO</dt><dd>An insertion order: an advertiser's request to air its ads. Accepting it makes the deal.</dd>
+  <dt>Line</dt><dd>One row of an IO: a slot, kind, period and amount.</dd>
+  <dt>Slot</dt><dd>Where ads play: screens at one venue or more, or one place on a web page.</dd>
+  <dt>Kind</dt><dd>A band of hours painted on a slot's timetable, with its own advertisers and prices.</dd>
+  <dt>Advertisers</dt><dd>How many advertisers can buy a kind together. Nothing sells until you set it. On a screen each plays at least 3600 ÷ (30 × advertisers) times an hour.</dd>
+  <dt>Delivered</dt><dd>The share of what was bought that actually aired. At 95% or more the day settles.</dd>
+  <dt>Programme</dt><dd>The playlists of your own videos. They need no booking and play in the share nobody bought.</dd>
+</dl></section>
+
+<section id="inbox"><h2>IOs</h2>
+<p>The IOs advertisers have sent you (admins only), with their number, advertiser, name, status, total, what you receive and the deadline. Open one to see the deal on the left and your answer on the right.</p>
+<h3>Check the deal</h3>
+<ul>
+  <li><b>You receive</b>: the total less the fee.</li>
+  <li><b>What you sell</b>: each line's slot, kind, dates and hours; for each date, this IO, what's sold to others, and what's free.</li>
+  <li><b>Preview of the ad</b>: what will play.</li>
+</ul>
+<h3>Accept</h3>
+<p>If the ad has values (a price, say), the advertiser's suggestion is filled in. Change them if you need to, then press <kbd>Accept</kbd>. If you change a value, the advertiser can withdraw the IO until it starts.</p>
+<p>Tick <b>Let this advertiser schedule its own ads</b> for an advertiser you trust: it then chooses which of its ads plays on each day, on all its IOs with you, without asking you again.</p>
+<ul>
+  <li>A screen line can be accepted once the screens it needs are paired.</li>
+  <li>A day already under way is measured from the time you accept; days that have passed are not measured. The page says so.</li>
+  <li>If accepting fills a day, the page says so, and names any waiting IO that could then not be accepted for that day.</li>
+</ul>
+<h3>Decline</h3>
+<p>Write a reason and press <kbd>Decline</kbd>. The advertiser sees the reason, and the hold on its card is released.</p>
+<h3>Deadline</h3>
+<p>An IO not answered by its deadline (hours the operator sets) is cancelled and the hold on the advertiser's card is released. Overview and IOs show the deadline.</p>
+<h3>After accepting</h3>
+<p>The top of the IO shows how far it has got: accepted → aired → settled. You can see each day's delivery, views, scans and coupon uses. CSVs download from the slot's <kbd>Report</kbd>.</p>
+<p>If the advertiser schedules its own ads, <b>Schedule</b> shows what plays on each day. <kbd>Stop this ad</kbd> takes one off the IO for good. <kbd>Turn the schedule off</kbd> brings the usual ad back on all its IOs with you.</p></section>
+
+<section id="slots"><h2>Slots</h2>
+<p>Your slots, with their type, screens, sales in the next 30 days and IOs waiting. Make a new one under the list: its name, advertisers, prices (per day, week and month), type (<kbd>Screen</kbd> or <kbd>Web page</kbd>) and timezone, then <kbd>Create</kbd>. It starts with one kind with those positions and prices, painted on every hour. Once the operator approves it, advertisers can book it; if rejected, the reason shows.</p>
+<p>A slot has the tabs <kbd>Sell</kbd>, <kbd>Programme</kbd> and <kbd>Settings</kbd> (and <kbd>Screens</kbd> for a screen slot). <kbd>Report</kbd>, above the tabs, opens the slot's report.</p>
+<h3>Sell: kinds and the sales timetable</h3>
+<ol>
+  <li><kbd>+ New kind</kbd> makes a kind: its name, colour, advertisers (1–20) and prices per day, week (Mon–Sun) and month (calendar month). A blank price is not offered. A slot has at most 8 kinds.</li>
+  <li>Pick a kind and drag across the hours (and down across days) to paint it; hours painted <kbd>No sale</kbd> aren't sold.</li>
+  <li>Press <kbd>Save</kbd>. Unpainted hours aren't sold: your Programme's playlists play then.</li>
+</ol>
+<p>Changes don't reach days already sold. You can <kbd>Stop selling</kbd> a kind and <kbd>Reopen</kbd> it. A kind with days sold can't be deleted or have fewer advertisers until those days pass.</p>
+<p><kbd>Copy these kinds and timetable to my other slots</kbd> lists the slots it would change; its button replaces your other slots' kinds and timetable with this one's; slots with sales to come are left alone.</p>
+<p>The table above is the next 30 days: per day, sold (solid), waiting (dashed) and free (grey), with the IOs under it.</p>
+<h3>Screens: pairing a screen</h3>
+<ol>
+  <li>On a device plugged into the screen, open the address shown in a current browser such as Chrome (a TV's own browser won't work). It shows a code and a QR code.</li>
+  <li>Scan the QR code with your phone and sign in with your passkey. Check that the code on your phone is the screen's. Name the screen, pick its venue and, if you have two or more slots, its slot, and press <kbd>Save</kbd>. At “Connected to (the slot's name).” you can close the page; the computer shows the new screen by itself. Without a phone, enter the code under <kbd>New screen</kbd>.</li>
+</ol>
+<p>A new screen pairs once your organisation has a venue; until then the phone says “Finish setup on a computer first.” and the Screens tab says what is missing. A screen can connect while its slot waits for approval; it plays once the slot is approved.</p>
+<p>A screen whose device you replace: open the address on the new one, then enter its code under <kbd>Pair a new device</kbd> on the screen's row. Its name and record stay; the old device shows a code again.</p>
+<p>The list shows when each screen was last seen. A screen you <kbd>Remove</kbd> stops playing within a minute and shows a code again.</p>
+<h3>Programme</h3>
+<p>Under a playlist's <kbd>Add videos</kbd>, add a video you made under Videos and pressed <kbd>Put on screens</kbd> for. It needs no booking and plays straight away.</p>
+<ul>
+  <li>Paint the Programme with which playlist plays when, and <kbd>Save</kbd>. Hours no other playlist is assigned to play the <kbd>Usual playlist</kbd>. In a kind's hours it plays, on a screen, in the share no advertiser bought; on a web page, only when nothing is booked.</li>
+  <li>Playlists belong to their slot: give screens videos made for screens, and a web page videos for the web.</li>
+  <li>Press an hour on the Programme and the preview beside it plays it, saying which playlist plays and how many advertisers have bought; paint not yet saved included. Pressing paints only while a playlist is picked; press it again, or Esc, to drop it.</li>
+  <li>Each item is up to 30 seconds. The playlist plays left first; the arrows, or dragging, change the order.</li>
+  <li><kbd>+ New playlist</kbd> makes another one, say for lunch or the evening. Its hours play the <kbd>Usual playlist</kbd> while it has no videos.</li>
+  <li><kbd>Add to all my slots</kbd> puts it in your other slots' playlists too.</li>
+</ul>
+<h3>Report</h3>
+<p>The slot's IOs (scans, members, coupon uses), views per bought hour, sales and delivery per day, and each screen's airtime and plays. IOs and daily sales download as CSV. Plays that were not accepted are counted by reason.</p>
+<h3>Settings</h3>
+<ul>
+  <li><b>Type</b>: can't change while sales are still to come or days wait to be settled.</li>
+  <li><b>Allowed addresses</b>: once you list addresses or ranges, other addresses are refused. A refused screen stops playing after 5 minutes and says why; its plays are sent once its address is allowed. When a refused connection shows, press <kbd>Allow</kbd>, or press <kbd>Allow current address</kbd> from the venue.</li>
+  <li><b>Page snippet</b> (web page): paste it where this slot should show.</li>
+</ul></section>
+
+<section id="ads"><h2>Videos</h2>
+<p>Make the videos your Programme's playlists play. They can carry layers such as a QR code or questions.</p>
+<ol>
+  <li><kbd>New video</kbd> opens the editor.</li>
+  <li>In the editor, <kbd>Put on screens</kbd> freezes what you have as a version that can be added to a playlist.</li>
+  <li>Edits made later reach the screens only when you press <kbd>Put on screens</kbd> again.</li>
+</ol>
+<p>Edits save themselves, but screens change only when you press <kbd>Put on screens</kbd>: nothing half-made plays. A video is <kbd>In progress</kbd>, <kbd>Ready for screens</kbd> or <kbd>Changed, not on screens yet</kbd>. Its name or picture opens the editor. <kbd>Delete</kbd> removes one in progress for good.</p>
+{% include "help/_editor.en.html" %}
+</section>
+
+<section id="notices"><h2>Notices</h2>
+<p>A board is a video whose text you change daily. In the editor, write a name such as <code>{お知らせ}</code> in a text layer, press <kbd>Put on screens</kbd> and add it to a playlist.</p>
+<ul>
+  <li>On <kbd>Notices</kbd>, type the text for each name and press <kbd>Save</kbd>; screens show it within seconds. Any member of the organisation can change it.</li>
+  <li>A field holds up to 140 characters; what doesn't fit the text layer isn't shown.</li>
+  <li>Weather and news can't be names. In a <kbd>Programme</kbd> playlist, choose <kbd>Add videos</kbd>, then <kbd>Weather</kbd> or <kbd>News</kbd>. Weather is the forecast for the screen's venue's prefecture (source: Japan Meteorological Agency). News shows the RSS feed set in the slot's <kbd>Settings</kbd>, one item from the last 24 hours at a time, headline and description.</li>
+</ul></section>
+
+<section id="earnings"><h2>Earnings</h2>
+<p>Your earnings are the price less the fee. Four stages show at the top.</p>
+<dl class="terms">
+  <dt>Still to air</dt><dd>Days of accepted IOs that have not aired yet.</dd>
+  <dt>Being checked</dt><dd>Screen days that aired short. The operator checks them; any refund to the advertiser comes off, so the amount is known after the check.</dd>
+  <dt>Settled</dt><dd>Days aired and settled.</dd>
+  <dt>Transfer received</dt><dd>What Stripe has paid to your bank, with the date of the last transfer.</dd>
+</dl>
+<h3>How days settle</h3>
+<p>Each day that aired settles the next day. A web-page day settles once it has passed. A screen day is measured and settles by itself at 95% delivered or more; a short day waits until 6am the next day for screens that were offline, then goes to the operator to check.</p>
+<h3>By IO</h3>
+<p>The table below lists your accepted IOs, what you receive and each day's status. <kbd>Each day</kbd> opens each day's amount, fee and status (released to the advertiser, partly refunded and so on).</p>
+<h3>Transfers</h3>
+<p>Stripe pays your settled earnings to your bank; Stripe's card fees come out first. What days still to air could refund is kept back until they air.</p></section>
+
+<section id="account"><h2>Organisation and integration</h2>
+<h3>Organisation (admins only)</h3>
+<p><kbd>Invite a member</kbd> makes an invitation link to send; it works once, for 24 hours. Members are admins or members; only admins use IOs, Organisation and Integration.</p>
+<p>To advertise too, press <kbd>Ask to also be an advertiser</kbd>. Once the operator approves, you switch sides at the bottom of the menu.</p>
+<h3>Integration (admins only)</h3>
+<p>With your member app connected, a member who scans the QR code on your screens lands on your scan page signed in, and can take the advertiser's coupon. Enter the scan page URL and press <kbd>Turn on</kbd>: the key your member app's server uses and the API base URL show. The key is shown only once, so copy it now; if it is lost, <kbd>Rotate key</kbd>.</p>
+<h3>Sites (admins only)</h3>
+<p>A web slot plays only on your verified sites. In <kbd>Sites</kbd>, add a site, put the line shown in its file or in a DNS TXT record, and press <kbd>Verify</kbd>.</p>
+<h3>Leaving</h3>
+<p><kbd>Leave</kbd> at the foot of Organisation (admins only) stops new bookings at once; booked days run to their end, and your pages stay open to read. After at least 14 days, once nothing is open, the organisation closes: members' sign-ins, names and emails, screens, the QR-scan key and the library are removed, and Stripe pays your balance out on its own schedule. IOs, payouts and reports are kept for 7 years. Until it closes, <kbd>Stay</kbd> at the top of the page undoes it.</p></section>
+
+<section id="trouble"><h2>When something goes wrong</h2>
+<ul>
+  <li><b>"… has … of … screens paired"</b>: pair the missing screens on the Screens tab, then accept again.</li>
+  <li><b>"No room in … on …"</b>: another IO bought that day; it can't be accepted.</li>
+  <li><b>"This IO is no longer waiting for an answer."</b>: its deadline passed or the advertiser withdrew it.</li>
+  <li><b>"This slot's type is locked while it has sales still to come."</b>: change it once the sold days have passed and settled.</li>
+  <li><b>"… is sold until …: it can't be removed."</b>: wait until that day passes, or <kbd>Stop selling</kbd> to take no new sales.</li>
+  <li><b>A screen doesn't update or play</b>: on the Settings tab, check Allowed addresses for refused connections.</li>
+  <li><b>A day stays Being checked</b>: it waits for the operator; the result shows on the IO and in Earnings.</li>
+  <li><b>"No access"</b>: the page says why, and what opens it.</li>
+</ul></section>

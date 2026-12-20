@@ -1,0 +1,60 @@
+[project]
+name = "promoreel"
+version = "0.1.0"
+description = "A marketplace for interactive video ads in shop pages and store screens."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.35",
+    "dnspython>=2.9.2",
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "ohra[web,postgres]>=0.5.1",
+    "stripe>=17.1.0",
+    "webauthn>=3.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-timeout>=2.3",
+    "pyright>=1.1.380",
+    "ruff>=0.17",
+    "boto3-stubs[s3]>=1.35",
+    "pgserver>=0.1.4",  # Postgres binaries for the test database (dev/pg.sh)
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+promoreel = ["py.typed", "migrations/*.sql", "templates/*.html", "static/*", "static/design/*", "static/design/assets/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+# a test still running after 10 s is stuck, so fail it, don't wait
+timeout = 10
+
+[tool.pyright]
+include = ["src", "tests", "dev"]
+extraPaths = ["dev"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.ruff]
+line-length = 99
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "N"]

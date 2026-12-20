@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Sign up") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Sign up") }}</h1>
+<form data-passkey="register:signup">
+  <label>{{ t("Email") }} <input name="email" type="email" maxlength="254" required autocomplete="email"></label>
+  <label>{{ t("Your name") }} <input name="display_name" maxlength="200" required autocomplete="name"></label>
+  <label>{{ t("Organisation name") }} <input name="org_name" maxlength="200" required autocomplete="organization"></label>
+  <fieldset>
+    <label><input type="radio" name="side" value="advertiser" checked> {{ t("Advertiser") }}</label>
+    <label><input type="radio" name="side" value="owner"> {{ t("Owner") }}</label>
+  </fieldset>
+  <button>{{ t("Sign up with a passkey") }}</button>
+  <p class="quiet">{{ t("Choose another device in your browser's dialog to keep the passkey on your phone; then you can sign in on both.") }}</p>
+  <p class="error" role="alert"></p>
+</form>
+<p><a href="/login">{{ t("Sign in") }}</a></p>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% block title %}{{ t("Apply again") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Your organisation was not approved.") }}</h1>
+<p>{{ t("Reason") }}: {{ org.reject_reason }}</p>
+{% if error %}{{ alert(error) }}{% endif %}
+{% if session.role == "admin" %}
+<form method="post" action="/apply">
+  <label>{{ t("Organisation name") }} <input name="org_name" value="{{ org.name }}" maxlength="200" required></label>
+  <button>{{ t("Apply again") }}</button>
+</form>
+{% endif %}
+{% endblock %}

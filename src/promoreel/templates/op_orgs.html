@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% from "components/done.html" import done %}
+{% from "components/decide.html" import decide with context %}
+{% block title %}{{ t("Organisations") }} · {{ site }}{% endblock %}
+{% from "components/table.html" import table, td %}
+{% macro side_name(s) %}{{ t("Advertiser and owner") if s == "both" else t("Advertiser") if s == "advertiser" else t("Owner") }}{% endmacro %}
+{% macro state(status, reason) %}{% if status == "rejected" %}{{ t("Rejected (reason: {reason})").format(reason=reason) }}{% elif status == "suspended" %}{{ t("Suspended (reason: {reason})").format(reason=reason) }}{% else %}{{ t({"pending": "Waiting for approval", "active": "Approved", "approved": "Approved", "closing": "Leaving", "closed": "Closed"}[status]) }}{% endif %}{% endmacro %}
+{% block main %}
+{% set waiting = orgs|selectattr("status", "equalto", "pending")|list %}
+{% set rest = orgs|rejectattr("status", "equalto", "pending")|list %}
+{% set asks = side_requests|selectattr("status", "equalto", "pending")|list %}
+{% set asked = side_requests|rejectattr("status", "equalto", "pending")|list %}
+{% set shown = ((waiting + asks)|map(attribute="id")|map("string")|list).count(kept.id) > 0 %}
+<h1>{{ t("Organisations") }}</h1>
+{% if not shown %}{{ alert(error) }}{% endif %}{{ done(notices) }}
+
+<h2>{{ t("Waiting for approval") }} ({{ waiting|length }})</h2>
+{% if waiting %}
+{% set k = cols(t("Organisation name"), Col(t("Side"), cls="nowrap"), t("Admin"), Col(t("Signed up"), cls="nowrap"), Col(t("Decide"), cls="act")) %}
+{% call table(k) %}
+  {% for o in waiting %}
+  <tr>
+    {{- td(k[0], o.name, "name") }}{{ td(k[1], side_name(o.side)) }}{{ td(k[2], info[o.id][0] if o.id in info else "") }}{{ td(k[3], info[o.id][1].strftime("%m/%d") if o.id in info else "") }}
+    {%- call td(k[4]) %}
+      {{ decide("/op/orgs/%s"|format(o.id), o.id, o.name, t("It can't sign in; the reason shows when its admin tries.")) }}
+    {% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ t("No organisations are waiting.") }}</p>{% endif %}
+
+<h2 id="sides">{{ t("Requests to add a side") }} ({{ asks|length }})</h2>
+{% if asks %}
+{% set k = cols(t("Organisation name"), Col(t("Side"), cls="nowrap"), t("Message"), t("Requested by"), Col(t("Created"), cls="nowrap"), Col(t("Decide"), cls="act")) %}
+{% call table(k) %}
+  {% for q in asks %}
+  <tr>
+    {{- td(k[0], q.org_name, "name") }}{{ td(k[1], t(q.side|side_label)) }}{{ td(k[2], q.message) }}{{ td(k[3], q.requested_by) }}{{ td(k[4], q.created_at.strftime("%m/%d")) }}
+    {%- call td(k[5]) %}
+      {{ decide("/op/side-requests/%s"|format(q.id), q.id, q.org_name, t("It keeps the sides it has; its admins see the reason on Members.")) }}
+    {% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}<p>{{ t("No requests are waiting.") }}</p>{% endif %}
+
+{% if rest or asked %}
+<h2>{{ t("Approved and rejected") }} ({{ rest|length + asked|length }})</h2>
+  {% if rest %}
+  {% set k = cols(t("Organisation name"), Col(t("Side"), cls="nowrap"), Col(t("Status"), cls="state"), t("Admin"), Col(t("Signed up"), cls="nowrap"), t("Activity"), Col(t("View"), cls="act")) %}
+  {% call table(k) %}
+    {% for o in rest %}
+    <tr>
+      {{- td(k[0], o.name) }}{{ td(k[1], side_name(o.side)) }}{{ td(k[2], state(o.status, o.reject_reason)) }}{{ td(k[3], t("Former member") if o.status == "closed" else info[o.id][0] if o.id in info else "") }}{{ td(k[4], info[o.id][1].strftime("%m/%d") if o.id in info else "") }}
+      {#- what it does in the market: what it has, and when its members last used it -#}
+      {%- call td(k[5]) %}{% set a = activity[o.id] %}{% if o.status == "active" %}<small><span class="nowrap">{{ t("Members {n}").format(n=a.members) }}</span>{% if o.has("owner") %} · <span class="nowrap">{{ t("Slots {n}").format(n=a.slots) }}</span> · <span class="nowrap">{{ t("IOs received {n}").format(n=a.received) }}</span>{% endif %}{% if o.has("advertiser") %} · <span class="nowrap">{{ t("IOs sent {n}").format(n=a.sent) }}</span>{% endif %}<br><span class="nowrap">{{ t("Last used {day}").format(day=(a.last_seen|local).strftime("%m/%d")) if a.last_seen else t("Not used yet") }}</span></small>{% endif %}{% endcall %}
+      {#- its pages as its admin sees them, read-only; every view is recorded below -#}
+      {%- call td(k[6]) %}{% if o.status == "active" %}<div class="decide-row"><form method="post" action="/op/orgs/{{ o.id }}/view"><button class="plain"><span class="sr">{{ o.name }}: </span>{{ t("View as this organisation") }}</button></form>
+        <button type="button" class="plain" popovertarget="suspend-{{ o.id }}"><span class="sr">{{ o.name }}: </span>{{ t("Suspend") }}</button></div>
+        {#- suspending stops new business; what is booked runs on -#}
+        <div popover id="suspend-{{ o.id }}" class="decide-panel"><form method="post" action="/op/orgs/{{ o.id }}/suspend">
+          <label for="stop-{{ o.id }}">{{ t("Reason") }}</label><textarea id="stop-{{ o.id }}" name="reason" required maxlength="500"></textarea>
+          <div class="decide-row end"><button type="button" class="plain" popovertarget="suspend-{{ o.id }}" popovertargetaction="hide">{{ t("Close") }}</button><button class="danger">{{ t("Suspend") }}</button></div></form></div>
+      {%- elif o.status == "suspended" %}<form method="post" action="/op/orgs/{{ o.id }}/reinstate"><button class="plain"><span class="sr">{{ o.name }}: </span>{{ t("Reinstate") }}</button></form>{% endif %}{% endcall %}</tr>
+    {% endfor %}
+  {% endcall %}
+  {% endif %}
+  {% if asked %}
+  <h3>{{ t("Requests to add a side") }}</h3>
+  {% set k = cols(t("Organisation name"), Col(t("Side"), cls="nowrap"), Col(t("Status"), cls="state"), t("Requested by"), Col(t("Created"), cls="nowrap")) %}
+  {% call table(k) %}
+    {% for q in asked %}
+    <tr>
+      {{- td(k[0], q.org_name) }}{{ td(k[1], t(q.side|side_label)) }}{{ td(k[2], state(q.status, q.reject_reason)) }}{{ td(k[3], q.requested_by) }}{{ td(k[4], q.created_at.strftime("%m/%d")) }}</tr>
+    {% endfor %}
+  {% endcall %}
+  {% endif %}
+{% endif %}
+
+{#- view-as is recorded: who looked at which organisation, and when -#}
+<details>
+  <summary>{{ t("Views of organisations") }} ({{ views|length }})</summary>
+  {% if views %}
+  {% set k = cols(t("Staff"), t("Organisation name"), Col(t("Started"), cls="nowrap"), Col(t("Ended"), cls="nowrap")) %}
+  {% call table(k) %}
+    {% for v in views %}
+    <tr>
+      {{- td(k[0], v.staff) }}{{ td(k[1], v.org) }}{{ td(k[2], (v.started_at|local).strftime("%m/%d %H:%M")) }}{{ td(k[3], (v.ended_at|local).strftime("%m/%d %H:%M") if v.ended_at else t("Still viewing")) }}</tr>
+    {% endfor %}
+  {% endcall %}
+  {% else %}<p>{{ t("No organisation has been viewed yet.") }}</p>{% endif %}
+</details>
+{% endblock %}

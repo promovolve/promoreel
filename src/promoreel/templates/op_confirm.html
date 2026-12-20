@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ t(title) }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t(title) }}</h1>
+<p>{{ sentence }}</p>
+{% if lines %}<ul>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" action="{{ to }}">
+  {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button>{{ t("Confirm") }}</button> <a href="{{ back }}">{{ t("Back") }}</a>
+</form>
+{% endblock %}

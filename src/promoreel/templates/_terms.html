@@ -1,0 +1,32 @@
+{% macro status(slot) %}{% if slot.status == "pending" %}{{ t("Waiting for approval") }}{% elif slot.status == "rejected" %}{{ t("Rejected (reason: {reason})").format(reason=slot.reject_reason) }}{% else %}{{ t("Approved") }}{% endif %}{% endmacro %}
+{% macro price(amount) %}{{ amount|money if amount else t("Not offered") }}{% endmacro %}
+{#- how a kind is shared, and on a screen the least plays an hour each advertiser gets -#}
+{% macro shared(d, screen) %}{% if d.positions is none %}{{ t("Advertisers not set") }}{% else %}{{ t("1 advertiser") if d.positions == 1 else t("Up to {n} advertisers").format(n=d.positions) }}{% if screen %} · {{ t("At least {n} plays an hour").format(n=d.least_plays) }}{% endif %}{% endif %}{% endmacro %}
+{% macro kinds(dps, screen) %}{% for d in dps %}<span class="kindline">{{ d.name }} · {{ shared(d, screen) }}{% for p, per in [(d.price_day, "{amount}/day"), (d.price_week, "{amount}/week"), (d.price_month, "{amount}/month")] if p %} · <span class="nowrap">{{ t(per).format(amount=p|money) }}</span>{% else %} · {{ t("Not offered") }}{% endfor %}</span>{% endfor %}{% endmacro %}
+{#- `placement`: fixed to that one (the setup wizard), so not asked -#}
+{% macro fields(f, terms=true, placement="") %}
+<label>{{ t("Name") }}<input name="name" required value="{{ f.name }}"></label>
+{% if terms %}
+<label>{{ t("Advertisers") }}<input name="capacity" inputmode="numeric" value="{{ f.capacity }}"></label>
+<label>{{ t("Price per day") }}<input name="price_day" inputmode="decimal" value="{{ (f.price_day or "")|plain }}"></label>
+<label>{{ t("Price per week") }}<input name="price_week" inputmode="decimal" value="{{ (f.price_week or "")|plain }}"></label>
+<label>{{ t("Price per month") }}<input name="price_month" inputmode="decimal" value="{{ (f.price_month or "")|plain }}"></label>
+{% endif %}
+{% if placement %}<input type="hidden" name="placement" value="{{ placement }}">
+{% elif terms %}
+<fieldset><legend>{{ t("Type") }}</legend>
+<label><input type="radio" name="placement" value="screen" required{% if f.placement == "screen" %} checked{% endif %}> {{ t("Screen") }}</label>
+<label><input type="radio" name="placement" value="page"{% if f.placement == "page" %} checked{% endif %}> {{ t("Web page") }}</label>
+</fieldset>
+{% endif %}
+<label>{{ t("Timezone") }}<select name="timezone">{% for z in ([f.timezone] if f.timezone not in zones else []) + zones|list %}<option{% if z == f.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}</select></label>
+{% if terms %}<p>{{ t("Leave a price blank to not offer it. Nothing sells until you set advertisers.") }}</p>{% endif %}
+{% endmacro %}
+{% macro kind_fields(k) %}
+<label>{{ t("Name") }}<input name="name" required value="{{ k.name or '' }}"></label>
+<label>{{ t("Colour") }}<input type="color" name="color" value="{{ k.color or '#6fa8dc' }}"></label>
+<label>{{ t("Advertisers") }}<input name="positions" inputmode="numeric" value="{{ k.positions or '' }}"></label>
+<label>{{ t("Price per day") }}<input name="price_day" inputmode="decimal" value="{{ (k.price_day or "")|plain }}"></label>
+<label>{{ t("Price per week") }}<input name="price_week" inputmode="decimal" value="{{ (k.price_week or "")|plain }}"></label>
+<label>{{ t("Price per month") }}<input name="price_month" inputmode="decimal" value="{{ (k.price_month or "")|plain }}"></label>
+{% endmacro %}

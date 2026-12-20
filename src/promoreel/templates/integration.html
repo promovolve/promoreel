@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "components/remove.html" import remove %}
+{% block title %}{{ t("Integration") }} · {{ site }}{% endblock %}
+{% from "components/alert.html" import alert %}
+{% block main %}
+<h1>{{ t("Integration") }}</h1>
+{{ alert(error) }}
+{% if integration %}
+{% if key %}
+<p>{{ t("Copy it now: it isn't shown again.") }}</p>
+<pre>{{ key }}</pre>
+{% endif %}
+<form method="post" action="/settings/integration/scan-page">
+<label>{{ t("Scan page URL") }}<input name="scan_page" type="url" value="{{ integration.scan_page }}" required></label>
+<button>{{ t("Save") }}</button>
+</form>
+<p>{{ t("API base") }}: <code>{{ api_base }}</code></p>
+<form method="post" action="/settings/integration/key"><button>{{ t("Rotate key") }}</button></form>
+{{ remove("/settings/integration/off", t("Turn off"), t("Turn the integration off? Scans stop reaching your app and the key stops working.")) }}
+{% else %}
+<p>{{ t("Connect your member app: a member who scans one of your screens lands on your scan page, signed in, and gets the advertiser's coupon.") }}</p>
+<form method="post" action="/settings/integration">
+<label>{{ t("Scan page URL") }}<input name="scan_page" type="url" value="{{ f.scan_page }}" required></label>
+<button>{{ t("Turn on") }}</button>
+</form>
+{% endif %}
+{% endblock %}

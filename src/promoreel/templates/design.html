@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ ad.name }} · {{ site }}</title>
+<link rel="stylesheet" href="/static/fonts/biz-udpgothic.css">
+<link rel="stylesheet" href="/static/fonts/biz-udpmincho.css">
+<link rel="stylesheet" href="/static/design/design.css">
+<style>
+  /* The editor in the app's printed page (DESIGN.md), under Cuelay's token names: ink on white or the night
+     theme, greys for the timeline, ink for 動画の動き. --guide keeps its pink: it is drawn over the ad's own
+     picture and must show on any frame. */
+  :root { --bg: #ffffff; --panel: #ffffff; --raised: #ffffff; --line: #dddddd; --field: #949494; --text: #1a1a1a; --muted: #545454; --accent: #1a1a1a;
+    --on-accent: #ffffff; --guide: #d6337f; --danger: #1a1a1a; --danger-bg: #ececec; --danger-line: #949494;
+    --selected: #e6e6e6; --selected-line: #949494; --bar: #c6c6c6; --bar-stripe: #b0b0b0; --row-line: #ececec;
+    --extend: #e6e6e6; --extend-text: #1a1a1a; --player: #1a1a1a; --player-text: #ffffff; --stage: #ececec; --top: #e6e6e6; color-scheme: light;
+    --sans: "BIZ UDPGothic", "BIZ UDPゴシック", system-ui, "Hiragino Sans", sans-serif; --serif: "BIZ UDPMincho", "Hiragino Mincho ProN", serif;
+    --float: 0 8px 24px -6px rgb(20 20 20 / .22); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151515; --panel: #151515; --raised: #1e1e1e; --line: #393939; --field: #8c8c8c; --text: #f5f5f5; --muted: #b1b1b1; --accent: #ececec;
+      --on-accent: #151515; --guide: #ff4fa3; --danger: #f5f5f5; --danger-bg: #292929; --danger-line: #8c8c8c;
+      --selected: #292929; --selected-line: #8c8c8c; --bar: #545454; --bar-stripe: #484848; --row-line: #292929;
+      --extend: #393939; --extend-text: #f5f5f5; --player: #ececec; --player-text: #151515; --stage: #1e1e1e; --top: #292929; color-scheme: dark; }
+  }
+  body { font: 13px/1.4 var(--sans); }
+  /* Cuelay's own corners and shadows, squared to the page's: 2px, and the one shadow only on what floats */
+  .cuelay-editor :is(button, input, select, textarea, li, summary, .menu, .row-kind, .thumb, .tl-bar, .tl-event, .tl-refusal, .zoom-control, .error, .review-box, .canvas-need, .canvas-start-card, .export-note, .preview-log) { border-radius: 2px; }
+  .cuelay-editor :is(.menu, .zoom-control, .error, .canvas-need, .canvas-start-card, .cuelay-preview) { box-shadow: var(--float); }
+  .cuelay-editor .cuelay-frame { box-shadow: 0 0 0 calc(1px / var(--k, 1)) var(--line); }
+  .cuelay-editor :is(.cuelay-player p, .cuelay-when, .cuelay-crop-bar button, .qr-missing, .preview-log) { font-family: var(--sans); }
+  body { display: flex; flex-direction: column; }
+  #app { flex: 1; min-height: 0; height: auto; }
+  /* one toolbar row in a 1280 window (header padding included), a video picked (its name is cut), previewing too */
+  .cuelay-editor header { column-gap: 4px; }
+  .cuelay-editor .toolbar > .group + .group { padding-left: 6px; }
+  /* the app's header, compact: the mark, the way back, then what is saved */
+  .design-bar { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; padding: 4px 12px; background: var(--top); font-size: 14px; }
+  .design-bar a { color: var(--accent); padding: 6px 0; text-underline-offset: 2px; }
+  .design-bar .brand { font-weight: 700; text-decoration: none; }
+  .design-bar .brand img { display: block; height: 1.5rem; width: auto; max-width: 10rem; }
+  .design-state { color: var(--muted); }
+  .design-state[data-unsaved] { color: var(--text); font-weight: 600; }
+  .design-state[data-behind] { color: var(--text); } /* what bookings play differs from the draft: read, not muted */
+  .design-bar a[target] { margin-left: auto; }
+  body.autosaved .cuelay-editor [data-action="save"] { display: none; } /* an advertiser's draft saves itself (⌘S and the dialog's save still run it) */
+  .design-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 2px; padding: 1rem 1.25rem; min-width: 22em; max-width: 48em; font: 14px/1.5 var(--sans); box-shadow: var(--float); }
+  .design-dialog:focus { outline: none; }  /* focus starts on the dialog; Tab goes to its controls */
+  .design-dialog::backdrop { background: rgb(0 0 0 / .45); }
+  .design-dialog h2 { font: 700 20px/1.3 var(--serif); letter-spacing: -.025em; margin: 0 0 .75em; }
+  /* What is being made, as it shows: the frame at a fixed height, its caption under it */
+  .design-dialog .design-poster { margin: 0 0 .75em; }
+  .design-dialog .design-shot { position: relative; overflow: hidden; background: #000; border-radius: 2px; }
+  .design-dialog .design-shot > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .design-dialog .design-shot canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .design-dialog figcaption { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  /* What to check before making it: in the text's colour, led by its heading (DESIGN.md's advisory notice) */
+  /* A check, on the line it is about: in the text's colour and weight, never only a colour */
+  .design-dialog .design-check { display: block; margin: .1em 0 .5em; font-weight: 600; }
+  .design-dialog .design-summary .design-check { margin: 0; }
+  .design-dialog .design-made { margin: .25em 0; font-weight: 600; }
+  /* A long ad: its list scrolls on its own, and the buttons stay in view at the bottom whatever the dialog holds */
+  .design-dialog .design-summary { max-height: min(40vh, 18em); overflow: auto; margin: 0 0 .75em; padding-left: 1.2em; }
+  .design-dialog .design-actions { position: sticky; bottom: -1rem; margin: 1rem 0 -1rem; padding: .5rem 0 1rem; background: var(--panel); }
+  .design-dialog .design-status:focus { outline: none; }  /* focused so it is read, not to be acted on */
+  .design-dialog .design-field { display: grid; gap: 4px; margin: 0 0 .5em; font-weight: 600; }
+  .design-dialog .design-name { font: inherit; font-weight: 400; padding: .4rem .6rem; border: 1px solid var(--field); border-radius: 2px; background: var(--bg); color: var(--text); }
+  .design-dialog button, .design-next { font: inherit; padding: .4rem 1rem; border-radius: 2px; border: 1px solid var(--text); background: none; color: var(--text); cursor: pointer; }
+  .design-dialog button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .design-dialog button:disabled { opacity: .55; cursor: default; }
+  .design-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .design-next, .design-dialog button.design-next { display: inline-block; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; }
+  .design-dialog button.design-next:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--bg)); }
+  .design-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0 0; }
+  .design-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(9em, 1fr)); gap: 8px; margin: .75em 0; max-height: 50vh; overflow-y: auto; }
+  .design-item { display: grid; gap: 4px; align-content: start; }
+  .design-dialog .design-tile { display: grid; gap: 2px; text-align: left; padding: 4px; }
+  .design-tile video, .design-tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 2px; }
+  .design-tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .design-dialog .design-remove { justify-self: end; padding: 0 .4em; font-size: .85em; white-space: nowrap; background: none; border-color: transparent; color: var(--muted); }
+  .design-dialog button[data-sure] { border-color: var(--danger); color: var(--danger); font-weight: 700; }
+  .design-note { color: var(--muted); }
+  .design-dialog p { overflow-wrap: anywhere; }
+  .phone { display: none; }  /* a phone is not supported: this page is standalone and says it itself */
+  @media (max-width: 40rem), (max-height: 30rem) and (pointer: coarse) {
+    body > :not(.phone) { display: none; }
+    .phone { display: block; margin: 0; padding: 3rem 1.5rem; font-size: 1.1em; }
+  }
+</style>
+</head>
+<body class="autosaved">
+<p class="phone">{{ t("Phones are not supported. Please use a computer or a tablet.") }}</p>
+<header class="design-bar">
+  <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  <a href="/ads{{ side_q }}">← {{ t("Videos") if session.side == "owner" else t("Creatives") }}</a>
+  <span class="design-state" data-state></span>
+  {#- the help's chapter on ads, beside the editor: a new tab, so nothing unsaved is left,
+      and with no 閉じる (help_href), which would open a second editor on this draft -#}
+  <a href="{{ help_href }}" target="_blank" rel="noopener">{{ t("Help") }}</a>
+</header>
+<div id="app"></div>
+<script id="design-data" type="application/json">{{ data | tojson }}</script>
+<script type="module" src="/static/design/design.js"></script>
+</body>
+</html>

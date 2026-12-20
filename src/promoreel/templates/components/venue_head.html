@@ -1,0 +1,12 @@
+{# A venue at the top of /book?venue=: what the owner says about it, and where it is. #}
+{% macro venue_head(venue, owner, kinds, link) %}
+<section class="venue-head" aria-labelledby="venue-name">
+  {% if venue.photo %}<img src="{{ media_url(venue.photo) }}" alt="" class="venue-photo">{% endif %}
+  <div>
+    <h2 id="venue-name">{{ venue.name }}</h2>
+    <p class="quiet">{{ owner }}{% if venue.kind %} · {{ kinds[venue.kind] }}{% endif %}</p>
+    {% if venue.address %}<p>{{ venue.address }}{% if link %} · <a href="{{ link }}" target="_blank" rel="noopener">{{ t("Open in Google Maps") }}</a>{% endif %}</p>{% endif %}
+    {% if venue.about %}<p>{{ venue.about }}</p>{% endif %}
+  </div>
+</section>
+{% endmacro %}

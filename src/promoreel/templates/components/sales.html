@@ -1,0 +1,33 @@
+{% from "components/day.html" import day with context %}
+
+{#- What is sold, waiting and free: a row per kind, a column per date. Each position is a bar:
+    solid = sold, dashed = waiting for the owner's answer, grey = free. Every cell also says
+    so in words for a screen reader. Below 56rem only the first 7 days show (CSS, `.late`). -#}
+{% macro sales(rows, names, hours_text, week) -%}
+<table class="sales">
+  <caption class="sr">{{ t("Sales by kind and day") }}</caption>
+  <thead><tr><th scope="col"><span class="sr">{{ t("Kind") }}</span></th>
+    {%- for c in rows[0].cells %}<th scope="col" class="d{% if loop.index > 7 %} late{% endif %}{% if c.day.weekday() >= 5 %} we{% endif %}"><span>{{ names[c.day.weekday()] }}</span><b>{{ c.day.month }}/{{ c.day.day }}</b></th>{% endfor -%}
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}{% set k = row.daypart %}
+  <tr>
+    <th scope="row"><span class="swatch" style="background:{{ k.color }}"></span> <b>{{ k.name }}</b>
+      <small>{{ hours_text(week, k.id, names, t("All day"), t)|replace("–", "⁠–⁠") }} · <span class="nb">{{ t("Advertisers not set") if not k.positions else t("1 advertiser") if k.positions == 1 else t("Up to {n} advertisers").format(n=k.positions) }}</span></small></th>
+    {%- for c in row.cells %}
+    {%- set sold = [c.sold, c.positions]|min %}{% set wait = [c.pending, c.positions - sold]|min %}
+    <td class="{% if loop.index > 7 %}late{% endif %}{% if c.day.weekday() >= 5 %} we{% endif %}{% if not c.runs %} off{% elif k.closed %} closed{% endif %}">
+      {%- if c.runs %}<span class="pos" style="--k:{{ k.color }}">
+        {%- for _ in range(sold) %}<i class="sold"></i>{% endfor %}{% for _ in range(wait) %}<i class="pend"></i>{% endfor %}{% for _ in range(c.free) %}<i></i>{% endfor -%}
+      </span>{% if c.positions > 4 %}<small>{{ c.sold }}{% if c.pending %}+{{ c.pending }}{% endif %}/{{ c.positions }}</small>{% endif %}{% if c.contested %}<small class="bad">{{ t("{n} contending").format(n=c.contested) }}</small>{% endif %}{% endif -%}
+      <span class="sr">{% set d = day(c.day, names) %}
+        {%- if not c.runs %}{{ t("{day} {kind}: {state}").format(day=d, kind=k.name, state=t("Not for sale")) }}
+        {%- elif k.closed %}{{ t("{day} {kind}: {state}").format(day=d, kind=k.name, state=t("Not on sale")) }}
+        {%- else %}{{ t("{day} {kind}: {sold} of {positions} sold, {pending} waiting").format(day=d, kind=k.name, sold=c.sold, positions=c.positions, pending=c.pending) }}{% endif %}</span></td>
+    {%- endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="legend"><span class="key sold"></span> {{ t("Sold (accepted)") }} · <span class="key pend"></span> {{ t("Waiting for your answer") }} · <span class="key"></span> {{ t("Free") }} · <span class="key off"></span> {{ t("Not for sale") }}</p>
+{%- endmacro %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "components/remove.html" import remove %}
+{% from "components/alert.html" import note with context %}
+{% block title %}{{ t("Draft") }} · {{ site }}{% endblock %}
+{% from "components/day.html" import md with context %}
+{% from "components/part.html" import part %}
+{% from "components/period.html" import period with context %}
+{% from "components/table.html" import table, td %}
+{% from "_items.html" import poster with context %}
+{% block main %}
+<h1>{{ t("Draft") }} · {{ owner }}</h1>
+{% if error %}{% call note("error") %}{{ error }}{% if short %} <a href="/wallet">{{ t("Wallet") }}</a>{% endif %}{% endcall %}{% endif %}
+{% if lines %}
+{% set k = cols(t("Slot"), t("Period"), t("Version"), Col(t("Amount"), true), Col(t("Remove"), cls="act")) %}
+{% call table(k) %}
+  {% for l in lines %}
+  <tr>
+    {%- call td(k[0]) %}{{ l.slot_name }} · {{ l.daypart_name }}{% if l.screens %} · {{ t("{n} screens").format(n=l.screens) }}{% endif %}
+      {%- if (offer or survey) and l.version_id and not (l.offer_title or l.survey) %} <small>{{ t("No coupon here") }}</small>{% endif %}{% endcall %}
+    {%- call td(k[1]) %}{{ period(l.kind, l.count) }} · {{ md(l.first_day) }}{% if l.last_day != l.first_day %}–{{ md(l.last_day) }}{% endif %}{% endcall %}
+    {%- call td(k[2]) %}{% if l.version_at %}{{ poster(media_url(videos[l.version_id])) }}{{ l.ad_name }} · {{ (l.version_at|local).strftime("%Y-%m-%d %H:%M") }}
+      <form method="post" action="/ios/{{ io.id }}/lines/{{ l.id }}/ad" class="change">
+        <select name="version_id" aria-label="{{ t("Change the ad") }}">{% for v, name in choices %}<option value="{{ v.id }}"{% if v.id == l.version_id %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        <button class="plain">{{ t("Use this ad") }}</button>
+      </form>{% endif %}{% endcall %}
+    {{- td(k[3], l.amount|money) }}
+    {%- call td(k[4]) %}<form method="post" action="/ios/{{ io.id }}/lines/{{ l.id }}/remove"><button class="plain">{{ t("Remove") }}</button></form>{% endcall %}</tr>
+  {% endfor %}
+  <tr class="total"><th scope="row" colspan="3">{{ t("Total") }}</th>{{ td(k[3], total|money) }}{{ td(k[4], "") }}</tr>
+{% endcall %}
+{% else %}
+<p>{{ t("No lines yet. Book a slot to add one.") }}</p>
+{% endif %}
+{% if lines %}
+{% set fx = {"title": tried.get("title", ""), "code": tried.get("code", ""), "days": tried.get("days", ""), "survey": "survey" in tried} if tried is not none else {"title": offer.title if offer else "", "code": offer.code if offer and offer.code else "", "days": offer.days if offer else 14, "survey": survey} %}
+{% call part("extras", t("Coupon and survey")) %}
+  <form method="post" action="/ios/{{ io.id }}/extras" class="extras">
+    <label class="check"><input type="checkbox" name="survey"{% if fx.survey %} checked{% endif %}> {{ t("Survey") }}</label>
+    <fieldset>
+      <legend>{{ t("Coupon") }}</legend>
+      <div class="three">
+        <label>{{ t("Title") }}<input name="title" value="{{ fx.title }}"></label>
+        <label>{{ t("Code") }}<input name="code" value="{{ fx.code }}"></label>
+        <label>{{ t("Days valid") }}<input name="days" inputmode="numeric" value="{{ fx.days }}"></label>
+      </div>
+      <p class="hint">{{ t("Optional. Only owners with the member integration issue coupons.") }}</p>
+    </fieldset>
+    <button class="plain">{{ t("Save") }}</button>
+  </form>
+{% endcall %}
+{% endif %}
+{% if missing %}
+{% call part("usual", t("Your usual ad"), "now") %}
+<div>{% if choices %}
+<p>{{ t("Choose your usual ad. The owner checks it, and it runs on any day you set nothing else.") }}</p>
+<ul class="items">
+  {% for v, name in choices %}
+  <li class="item">{{ poster(media_url(v.video_url)) }}
+    <div class="what"><span class="name">{{ name }}</span></div>
+    <form class="act" method="post" action="/ios/{{ io.id }}/ad">
+      <button class="plain" name="version_id" value="{{ v.id }}" aria-label="{{ t("Use this ad") }}: {{ name }}">{{ t("Use this ad") }}</button></form></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>{{ t("Make an ad first, then come back: this month waits in your IOs.") }} <a class="button" href="/ads">{{ t("Creatives") }}</a></p>
+{% endif %}</div>
+{% endcall %}
+{% endif %}
+<p><a href="{{ back }}">{{ t("Book another slot") }}</a></p>
+{% if not missing %}
+<form method="post" action="/ios/{{ io.id }}/send">
+<label>{{ t("Name") }}<input name="name" value="{{ io_name }}"></label>
+<label>{{ t("Reference") }}<input name="reference" value="{{ f.reference }}"></label>
+<label>{{ t("Note") }}<textarea name="note">{{ f.note }}</textarea></label>
+{% for v in vars %}
+<label>{{ v.name }}<input name="var:{{ v.name }}" value="{{ f["var:" ~ v.name] if "var:" ~ v.name in f else v.suggested }}"></label>
+{% endfor %}
+{% if lines and not total %}
+<button>{{ t("Send") }}</button>
+{% elif lines %}
+<div class="hold">
+  {% if card %}<p>{{ t("Sending holds {amount} on your card {card} until {owner} answers. If they decline, or don't answer in time, the hold is released.").format(amount=total|money, card=card.brand|upper ~ " ••••" ~ card.last4, owner=owner) }}</p>
+  {% else %}{% call note("error") %}{{ t("Add a card on Wallet first.") }} <a href="/wallet">{{ t("Wallet") }}</a>{% endcall %}{% endif %}
+  <button{% if not card %} disabled{% endif %}>{{ t("Send and hold {amount}").format(amount=total|money) }}</button>
+</div>
+{% else %}
+<button>{{ t("Send") }}</button>
+{% endif %}
+</form>
+{% endif %}
+{{ remove("/ios/" ~ io.id ~ "/delete", t("Delete this application"), t("Delete this application and all its lines? It can't be undone.")) }}
+{% endblock %}

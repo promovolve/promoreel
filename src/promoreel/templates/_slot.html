@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ slot.name }} · {{ site }}{% endblock %}
+{% from "_terms.html" import status with context %}
+{% from "components/alert.html" import alert %}
+{% block main %}
+<p><a href="/slots">← {{ t("Slots") }}</a></p>
+<h1>{{ slot.name }}</h1>
+<p>{{ status(slot) }} · <a href="/slots/{{ slot.id }}/report">{{ t("Report") }}</a></p>
+<nav class="tabs" aria-label="{{ t('Sections of this slot') }}">
+  {% for key, path, label in [("sell", "", t("Sell")), ("own", "/own", t("Programme")), ("screens", "/screens", t("Screens")), ("settings", "/settings", t("Settings"))] %}
+  {% if key != "screens" or slot.placement == "screen" %}<a href="/slots/{{ slot.id }}{{ path }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endif %}
+  {% endfor %}
+</nav>
+{{ alert(error, notice) }}
+{% block tab %}{% endblock %}
+{% endblock %}

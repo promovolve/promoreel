@@ -1,0 +1,11 @@
+.venv
+.pg
+.worktrees
+.superpowers
+.impeccable
+.idea
+.git
+media
+.env
+**/__pycache__
+design/node_modules

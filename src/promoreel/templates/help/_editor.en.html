@@ -1,0 +1,19 @@
+{#- The editor, as both sides use it: the advertiser's and the owner's help include it -#}
+{% set ad = "video" if session.side == "owner" else "creative" %}
+<h3>Making one in the editor</h3>
+<ol>
+  <li><b>Pick the video</b>: <kbd>Pick a video file…</kbd> chooses a video from the library, or <kbd>Upload a video…</kbd> adds one. With no video, <kbd>Make a slide show</kbd> makes one from slides of colours and pictures.</li>
+  <li><b>Add layers</b>: <kbd>Layers</kbd> places text, a QR code, a question, a box, an image or a marquee. Move it on the video; the panel on the right sets what it says, how it looks and its <b>Timing</b>. The timeline below changes when it shows, too. A layer hidden in the layer list on the left is left out of the {{ ad }}.</li>
+  <li><b>Check it</b>: <kbd>Preview</kbd> plays it with the video; <kbd>Stop preview</kbd> stops. In <kbd>View</kbd> you choose the screen size and where it plays (a screen or a web page).</li>
+</ol>
+<p>Each menu item shows its keyboard shortcut at the right. The arrow keys move the selected layers 1 px (10 px with Shift), and in the layer list Option+↑↓ changes their order.</p>
+<h3>Editor terms</h3>
+<dl class="terms">
+  <dt>Click-through</dt><dd>The page a QR code opens when scanned, and the {{ ad }} opens when clicked on a web page. Set it in a QR code's URL, or leave that empty to use the one in {{ ad|capitalize }} settings. {{ ad|capitalize }} settings is the right panel when no layer is selected, and the foot of a layer's panel. While a QR code has none, no version can be made.</dd>
+  {% if session.side != "owner" %}<dt>Text variables</dt><dd>Write <code>{price}</code> in a text and a value goes there. Set values in {{ ad|capitalize }} settings, one per line as <code>price = ¥980</code>; each IO can change them, and the owner may change them when accepting.</dd>{% endif %}
+  <dt>Where it shows</dt><dd>Where a layer appears: screens and web pages, screens only, or web only.</dd>
+  <dt>Playback</dt><dd>A request to the video itself partway through: squeezeback (shrink the video and show bands; landscape screens only), pause, mute or extend. Add one from <kbd>Playback</kbd>. A screen that can't do it uses the Fallback.</dd>
+  <dt>Shown</dt><dd>When a layer appears, chosen in the layer's <kbd>Shown</kbd>. <kbd>Timeline</kbd> sets it in seconds. <kbd>With …</kbd> (e.g. With Squeezeback 1) shows it only while Squeezeback 1 runs, and moves with it. To put words or an image on a squeezeback's bands, choose this and place it where you like.</dd>
+  <dt>At other player sizes</dt><dd>Where a layer keeps to, and how it stretches, when the player is a different size from the design.</dd>
+  <dt>Member scan</dt><dd>When a member signed in on the owner's own site scans the QR code on a screen, that screen can show a reply. <kbd>Simulate a scan</kbd> tries it while previewing.</dd>
+</dl>

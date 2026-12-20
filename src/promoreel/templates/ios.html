@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Insertion orders") }} · {{ site }}{% endblock %}
+{% from "_ios.html" import status with context %}
+{% from "_items.html" import io_name with context %}
+{% from "components/day.html" import wday with context %}
+{% from "components/part.html" import part %}
+{% from "components/table.html" import table, td %}
+{#- which one it is: where and when, then its number, its owner and the name it was given -#}
+{% macro what(io, lines, place, owner, video) %}{% set more = lines|length - 1 %}{{ io_name(video, "/ios/%s"|format(io.id), [place, "+%d"|format(more) if more > 0]|select|join(" ") or t("Draft"), [t("No. {number}").format(number=io.number) if io.number, owner, io.name if io.name != place]|select|join(" · ")) }}{% endmacro %}
+{% macro total(io, lines) %}{% if io.advertiser_id != io.owner_org_id %}{{ lines|sum(attribute="amount")|money }}{% endif %}{% endmacro %}
+{% block main %}
+{% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
+<h1>{{ t("Insertion orders") }}</h1>
+{% if unsent %}{% call part("unsent", t("Not sent yet"), "now") %}
+{% set k = cols(t("IO"), Col(t("Total"), true), Col(t("Review and send"), cls="act")) %}
+{% call table(k) %}
+  {% for io, lines, place, owner, state, due, video in unsent %}
+  <tr>{{ td(k[0], what(io, lines, place, owner, video)) }}{{ td(k[1], total(io, lines)) }}
+    {%- call td(k[2]) %}{% if lines %}<a class="button" href="/ios/{{ io.id }}">{{ t("Review and send") }}</a>{% endif %}{% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+{% endcall %}{% endif %}
+{% if sent %}{% call part("sent", t("Sent IOs")) %}
+{% set k = cols(t("IO"), t("Status"), Col(t("Total"), true)) %}
+{% call table(k) %}
+  {% for io, lines, place, owner, state, due, video in sent %}
+  <tr>{{ td(k[0], what(io, lines, place, owner, video)) }}
+    {%- call td(k[1]) %}{{ status(state, advertiser=true) }}{% if io.status == "pending" and due %}<small>{{ t("Expires") }} {{ t("{day} {time}").format(day=wday(due, wd), time=due.strftime("%H:%M")) }}</small>{% elif io.status == "declined" and io.decline_reason %}<small>{{ t(io.decline_reason) }}</small>{% endif %}
+      {%- if io.id in stopped %}<small>{{ t("Stopped by the owner: {ads}").format(ads=stopped[io.id][0]|join(t(", "))) }}</small>{% endif %}{% endcall %}
+    {{- td(k[2], total(io, lines)) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% endcall %}{% endif %}
+{% if not (unsent or sent) %}<p>{{ t("You have no IOs yet.") }}</p>{% endif %}
+<p><a href="/venues">{{ t("Book a slot") }}</a></p>
+{% endblock %}

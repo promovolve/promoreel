@@ -1,0 +1,4 @@
+{#- A kind's colour, as its owner picked it; none for the eraser. -#}
+{% macro swatch(color=none) -%}
+<span class="swatch"{% if color %} style="background:{{ color }}"{% endif %}></span>
+{%- endmacro %}

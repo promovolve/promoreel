@@ -1,0 +1,14 @@
+{#- A money figure: a label over its value; a zero (or none yet) recedes. `cls`: "today" for a day's figure. -#}
+{% macro figure(label, value, cls="") -%}
+<p class="figure{% if cls %} {{ cls }}{% endif %}{% if value in (0|money, "", none) %} zero{% endif %}"><span>{{ label }}</span><b>{{ value }}</b></p>
+{%- endmacro %}
+
+{#- Figures side by side: each an amount() or a hand-written <div><dt><dd>. -#}
+{% macro figures(label=none) -%}
+<dl class="figures"{% if label %} aria-label="{{ label }}"{% endif %}>{{ caller() }}</dl>
+{%- endmacro %}
+
+{#- One of a figures' pairs; a zero (or none) recedes, a missing value reads "—". -#}
+{% macro amount(text, value) -%}
+<div{% if value in (0|money, "") %} class="zero"{% endif %}><dt>{{ text }}</dt><dd class="nowrap">{{ value or "—" }}</dd></div>
+{%- endmacro %}

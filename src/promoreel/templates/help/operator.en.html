@@ -1,0 +1,68 @@
+{#- The operator's help. Chapter ids match operator.ja.html (a test checks). A chapter per screen;
+    help opens at the chapter of the screen you are on (_CHAPTERS in pages.py) -#}
+{{ toc([("intro", "Getting started"), ("orgs", "Organisations"), ("slots", "Slots"), ("bookings", "IOs"), ("money", "Money"), ("kinds", "Venue types"), ("trouble", "When something goes wrong")]) }}
+
+<section id="intro"><h2>Getting started</h2>
+<p>The operator runs the market: it reviews the organisations and slots that sign up, watches the deals and checks the days that aired short. Switching to <kbd>Advertiser</kbd> or <kbd>Owner</kbd> at the bottom of the menu, staff work as the operator's own organisation: to try the market, or to run only your own screens. Other organisations' pages can be looked at, not changed, with <kbd>View as this organisation</kbd>.</p>
+<h3>Daily work</h3>
+<p>Overview lists what needs you, with counts. A row opens the right place on its page.</p>
+<ul>
+  <li><b>Needs you</b>: organisations waiting for approval, requests to add a side, slots waiting for approval</li>
+  <li><b>Money</b>: under-delivered days</li>
+</ul>
+<p>The menu's numbers are the same counts; <kbd>Money</kbd>'s is the under-delivered days.</p>
+<h3>Terms</h3>
+<dl class="terms">
+  <dt>IO</dt><dd>An insertion order: an advertiser's request to an owner to air its ads. Accepting it makes the deal.</dd>
+  <dt>Line</dt><dd>One row of an IO: a slot, kind, period and amount.</dd>
+  <dt>Delivered</dt><dd>The share of what was bought that actually aired. Days at 95% or more settle by themselves; shorter ones wait for you to check.</dd>
+  <dt>Hold</dt><dd>Keeping a sent IO's amount aside on the advertiser's card until the owner answers.</dd>
+</dl></section>
+
+<section id="orgs"><h2>Organisations</h2>
+<h3>Waiting for approval</h3>
+<p>New organisations, with their side (advertiser or owner), admin and when they signed up. <kbd>Approve</kbd> opens that side's pages to them.</p>
+<p><kbd>Reject</kbd> opens a panel by the button; write the reason and press <kbd>Reject</kbd> in it to confirm. A rejected organisation sees the reason when it signs in, and its admin can correct the name and apply again; it then waits here again.</p>
+<h3>Requests to add a side</h3>
+<p>An advertiser asking to be an owner too, or the other way round, sometimes with a message. Rejecting keeps its sides as they are; its admins see the reason on Organisation.</p>
+<h3>Approved and rejected</h3>
+<p>Organisations already reviewed are folded below; open it to see their status and any reason.</p>
+<h3>Suspend</h3>
+<p><kbd>Suspend</kbd> on an approved organisation, with a reason, stops its new business: IOs waiting for an answer close, it can't change anything, and an owner's payouts are held. Booked days run on and screens keep playing. <kbd>Reinstate</kbd> undoes it.</p>
+<h3>See an organisation's pages</h3>
+<p><kbd>View as this organisation</kbd> on an approved organisation opens its pages as its admin sees them. It only looks; nothing can be changed. <kbd>End viewing</kbd> at the top of the page goes back to Organisations. Who viewed which organisation, and when, is kept in <b>Views of organisations</b>.</p></section>
+
+<section id="slots"><h2>Slots</h2>
+<p>The slots owners made, with their type, timezone, screens and kinds. <kbd>Approve</kbd> lets advertisers book one. <kbd>Reject</kbd> needs a reason, which the owner sees on its Slots; a rejected slot the owner edits comes back for another look.</p>
+<p>A screen can connect while its slot waits; it plays once you approve.</p>
+<p>On the Site page, <kbd>Sample for empty screens</kbd> picks your own organisation's ads that play on any screen with nothing else to play.</p>
+<h3>Changes to screen addresses</h3>
+<p>Each time an owner allowed or removed an address for its screens: when, the slot, the screen, the address and who.</p></section>
+
+<section id="bookings"><h2>IOs</h2>
+<p>Every IO in the market: <b>running or not started</b>, <b>ended</b>, and <b>cancelled</b> lines. An IO shows its lines, how far it has got, each day's delivery and the money.</p>
+<h3>Cancel a line</h3>
+<ol>
+  <li>On the IO, <kbd>Cancel this line</kbd> opens a panel by the button.</li>
+  <li>Enter the <b>date to cancel from</b>, <b>what goes back to the advertiser (%)</b> and the <b>reason</b>; the advertiser and the owner see the reason.</li>
+  <li><kbd>Review the cancellation</kbd> shows the days cancelled, the advertiser's refund and what the owner receives. <kbd>Confirm</kbd> cancels.</li>
+</ol></section>
+
+<section id="money"><h2>Money</h2>
+<p>Money has <kbd>Under-delivered days</kbd> and <kbd>Settings</kbd>. The money itself is on Stripe: advertisers pay by card and Stripe pays owners; make any correction in the Stripe Dashboard.</p>
+<h3>Under-delivered days</h3>
+<p>Screen days under 95% delivered, each with on air / bought (hours), loops, plays, file errors and playback errors. Delivery is the share of the bought time on air × the share of loops that played the ad to the end.</p>
+<p><b>Back to the advertiser (%)</b> is filled with the shortfall, leaving out loops lost to the advertiser's own file errors. Look at the measurement, set the share and press <kbd>Confirm refund</kbd>. What isn't refunded settles to the owner.</p>
+<h3>Settings</h3>
+<ul>
+  <li><b>Fee (%)</b>: the share taken from what owners receive.</li>
+  <li><b>Offer deadline (hours)</b>: how long an owner has to answer an IO; at most 144 (6 days), inside a card hold's 7.</li>
+</ul></section>
+
+<section id="kinds"><h2>Venue types</h2>
+<p>The types owners pick for a venue, and advertisers filter by. Each has a Japanese and an English name; <kbd>Add</kbd> adds one. A venue whose type is deleted keeps no type.</p></section>
+
+<section id="trouble"><h2>When something goes wrong</h2>
+<ul>
+  <li><b>"This line is already cancelled from that day."</b>: check the cancelled lines under IOs.</li>
+</ul></section>

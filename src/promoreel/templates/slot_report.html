@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Report") ~ " · " ~ slot.name }} · {{ site }}{% endblock %}
+{% from "_delivery.html" import web with context %}
+{% from "_ios.html" import status with context %}
+{% from "components/table.html" import table, td %}
+{% block main %}
+<h1>{{ t("Report") }} · {{ slot.name }}</h1>
+<p><a href="/slots/{{ slot.id }}">← {{ slot.name }}</a></p>
+{#- the money in the stages of Earnings; a review day with no share yet (unmeasured, or all of it
+    refunded) reads "being checked" with no amount -#}
+{% set mo = rep.money %}
+<p>{{ t("Expected") }}: {{ mo.due|money }}{% if mo.due_review or mo.review_unknown %} · {{ t("Being checked") }}{% if not mo.review_unknown %}: {{ mo.due_review|money }}{% endif %}{% endif %} · {{ t("Settled") }}: {{ mo.received|money }}</p>
+<h2>{{ t("Insertion orders") }}</h2>
+{% if rep.bookings %}
+<p><a href="/slots/{{ slot.id }}/report/bookings.csv">{{ t("Download IOs (CSV)") }}</a></p>
+{% set k = cols(t("IO"), t("Advertiser"), t("Period"), t("Status"), Col(t("Scans"), true), Col(t("Scanning members"), true), Col(t("Coupons used"), true)) %}
+{% call table(k) %}
+  {% for b in rep.bookings %}
+  <tr>
+    {%- call td(k[0]) %}{% if b.io_id and admin %}<a href="/inbox/{{ b.io_id }}">{{ b.io_number }}</a>{% else %}{{ b.io_number or "" }}{% endif %}{% endcall -%}
+    {{ td(k[1], b.advertiser or "") }}{{ td(k[2], b.count.first ~ " – " ~ b.count.last) }}
+    {%- call td(k[3]) %}{% if b.state %}{{ status(b.state) }}{% endif %}{% endcall -%}
+    {{ td(k[4], b.count.scans) }}{{ td(k[5], b.count.members) }}{{ td(k[6], b.count.used) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% else %}
+<p>{{ t("No IOs yet.") }}</p>
+{% endif %}
+{% for b in rep.bookings if b.web %}
+{% if loop.first %}<h2>{{ t("Views by bought hour") }}</h2>{% endif %}
+<h3>{% if b.io_number %}{{ b.io_number }} · {{ b.advertiser }} · {% endif %}{{ b.count.first }} – {{ b.count.last }}</h3>
+{{ web(b.web) }}
+{% endfor %}
+{% if rep.days %}
+{% set stage_names = {"upcoming": t("To air"), "review": t("Being checked"), "settled": t("Settled")} %}
+<h2>{{ t("Earnings by day") }}</h2>
+<p><a href="/slots/{{ slot.id }}/report/days.csv">{{ t("Download days (CSV)") }}</a></p>
+{% set k = cols(t("Day"), t("IO"), t("Advertiser"), Col(t("Amount"), true), Col(t("Fee"), true), Col(t("You receive"), true), t("Status"), Col(t("Delivered (%)"), true)) %}
+{% call table(k) %}
+  {% for d in rep.days %}
+  <tr>
+    {{- td(k[0], d.day) }}{{ td(k[1], d.io_number) }}{{ td(k[2], d.advertiser) }}{{ td(k[3], d.amount|money) }}{{ td(k[4], d.fee|money) }}
+    {%- call td(k[5]) %}{% if d.share is not none %}{{ d.share|money }}{% endif %}{% endcall -%}
+    {%- call td(k[6]) %}{{ stage_names["review" if d.under_review else "upcoming" if d.status == "waiting" else "settled"] }}{% if d.status == "released" %} · {{ t("Released to the advertiser") }}{% elif d.status == "part" %} · {{ t("Partly refunded {pct}%").format(pct=d.release_pct) }}{% endif %}{% endcall -%}
+    {{ td(k[7], "" if d.delivered_pct is none else d.delivered_pct) }}</tr>
+  {% endfor %}
+{% endcall %}
+{% endif %}
+{% if rep.screens %}
+{% set reasons = {"bad": t("Malformed"), "too_old": t("Too old"), "not_booked": t("Not booked that day"), "outside_hours": t("Outside its hours"), "conflict": t("Another screen's play or loop"), "stuck": t("Position not moving")} %}
+<h2>{{ t("Screens") }}</h2>
+{% set k = cols(t("Day"), t("Screen"), Col(t("Hours on air"), true), Col(t("Plays"), true), Col(t("Loops"), true), t("Refused events"), t("Last address")) %}
+{% call table(k) %}
+  {% for s in rep.screens %}
+  <tr>
+    {{- td(k[0], s.day) }}{{ td(k[1], s.screen) }}{{ td(k[2], "%.1f"|format(s.on_air_s / 3600)) }}{{ td(k[3], s.plays) }}{{ td(k[4], s.loops) }}
+    {%- call td(k[5]) %}{% for r, n in s.rejected|dictsort %}{{ reasons.get(r, r) }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}{% endcall -%}
+    {{ td(k[6], s.last_ip or "") }}</tr>
+  {% endfor %}
+{% endcall %}
+{% endif %}
+{% endblock %}

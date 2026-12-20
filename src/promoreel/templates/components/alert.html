@@ -1,0 +1,13 @@
+{#- A page's message after an action: an error it refused with, or a notice of what it did. -#}
+{% macro alert(error=none, notice=none) -%}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{%- if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{%- endmacro %}
+
+{#- One message in a page: "note" a standing remark, "status" an action's result, "advisory" a heads-up, "error" a refusal. Needs `with context` for t(). -#}
+{% macro note(kind="note") -%}
+{% if kind == "advisory" %}<p class="notice advisory" data-lead="{{ t('Note:') }}">{{ caller() }}</p>
+{%- elif kind == "error" %}<p class="error" role="alert">{{ caller() }}</p>
+{%- elif kind == "status" %}<p class="notice" role="status">{{ caller() }}</p>
+{%- else %}<p class="notice">{{ caller() }}</p>{% endif %}
+{%- endmacro %}

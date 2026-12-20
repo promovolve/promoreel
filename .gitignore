@@ -1,0 +1,13 @@
+.pg/
+.venv/
+__pycache__/
+media/
+.superpowers/
+dev/check.log
+*.egg-info/
+design/node_modules/
+src/promoreel/static/design/
+.idea/
+.demo/
+.worktrees/
+.env

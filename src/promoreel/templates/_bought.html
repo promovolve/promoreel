@@ -1,0 +1,79 @@
+{#- what was bought: one row per line, with its strip, the operator's cancel panels too (reads from the includer: `d`, `share`, `late`, `f`, `error`, `wd`, `today`, `tz`, `zone`, `now`, `locale`, `in_list`; the operator also `kept`, `cancellable`) -#}
+{% from "_ios.html" import cut with context %}
+{% from "components/period.html" import period with context %}
+{% from "components/strip.html" import strip with context %}
+{% from "components/swatch.html" import swatch %}
+{% from "components/part.html" import part %}
+{% from "components/figure.html" import figures %}
+{% from "components/alert.html" import alert, note with context %}
+{% from "components/day.html" import wday, days, md with context %}
+{% set io, advertiser, owner, op = d.io, d.side == "advertiser", d.side == "owner", d.side == "operator" %}
+{% set deciding = owner and io.status == "pending" %}
+{% call part("bought", t("What you bought") if advertiser else t("What you sold") if owner else t("What was booked")) %}
+  <div>
+  {% for l in d.lines %}{% set v, r = d.views[loop.index0], d.report.lines[loop.index0] %}
+  <div class="line">
+    <p><b>{{ swatch(v.o.daypart.color if v.o else none) }} {% if owner %}<a href="/slots/{{ l.slot_id }}">{{ l.slot_name }}</a>{% else %}{{ l.slot_name }}{% endif %} · {{ l.daypart_name }}</b>
+      · {% if l.kind != "day" %}{{ period(l.kind, l.count) }} · {% endif %}{{ wday(l.first_day, wd) }}{% if l.last_day != l.first_day %} – {{ wday(l.last_day, wd) }}{% endif %}
+      {%- if v.least and l.screens %} · {{ t("At least {n} plays an hour").format(n=v.least) }}{% if r.plays_an_hour is not none %} → {{ t("{n} on average").format(n=r.plays_an_hour) }}{% endif %}{% endif %}{% if not owner and not d.own %} · <b class="num">{{ l.amount|money }}</b>{% endif %}</p>
+    <p class="quiet">{{ period("day", v.n) }} · {{ t("{h} h in total").format(h=v.hours) }}{% if l.screens %} · {% if l.screens == 1 %}{{ t("1 screen") }}{% else %}{{ t("{n} screens").format(n=l.screens) }}{% endif %}{% endif %} · {{ l.ad_name }}{% if l.offer_title %} · {{ t("Offer") }}: {{ l.offer_title }}{% if l.offer_code %} ({{ l.offer_code }}){% endif %}{% if not advertiser %} · {{ t("Coupon days") }}: {{ l.coupon_days }}{% endif %}{% endif %}{% if l.survey %} · {{ t("With survey") }}{% endif %}</p>
+    {% for x, hours in (d.cuts.get(l.id) or {}).items() %}<p>{% if v.n > 1 %}{{ t("{day}: {text}").format(day=wday(x, wd), text=cut(io, zone, l, hours)) }}{% else %}{{ cut(io, zone, l, hours) }}{% endif %}</p>{% endfor %}
+    {% if io.status == "accepted" and r.cancelled_from %}<p><b>{{ (t("Cancelled by the operator from {date} (reason: {reason})") if r.cancel_reason else t("Cancelled by the operator from {date}.")).format(date=md(r.cancelled_from), reason=r.cancel_reason) }}</b></p>{% endif %}
+    {#- the operator's cancel: from today in the line's zone to its last day; kept open on a refusal -#}
+    {% if op and l.id in cancellable %}{% set k = kept if kept.line == l.id|string else {} %}{% set since = cancellable[l.id] %}
+    <button type="button" class="plain" popovertarget="cancel-{{ l.id }}"><span class="sr">{{ l.slot_name }} · {{ l.daypart_name }}: </span>{{ t("Cancel this line") }}</button>
+    {#- a small panel by the button, as reject is; it goes on to a page that shows what changes -#}
+    <div popover id="cancel-{{ l.id }}" class="decide-panel"{% if k %} data-open{% endif %} aria-labelledby="cancel-{{ l.id }}-h">
+      <form method="post" action="/op/ios/{{ io.id }}/lines/{{ l.id }}/cancel/confirm">
+        <h3 id="cancel-{{ l.id }}-h">{{ t("Cancel {what}").format(what=l.slot_name ~ " · " ~ l.daypart_name) }}</h3>
+        {% if k %}{{ alert(error) }}{% endif %}
+        <label for="first-{{ l.id }}">{{ t("Cancel from") }}</label>
+        <input type="date" id="first-{{ l.id }}" name="first" value="{{ k.first or since }}" min="{{ since }}" max="{{ l.last_day }}" required>
+        {#- an own line has no money to send back -#}
+        {% if d.own %}<input type="hidden" name="pct" value="100">
+        {% else %}<label for="pct-{{ l.id }}">{{ t("Back to the advertiser (%)") }}</label>
+        <input type="number" id="pct-{{ l.id }}" name="pct" value="{{ k.pct or 100 }}" min="0" max="100" required>
+        {% endif %}
+        <label for="why-{{ l.id }}">{{ t("Reason") }}</label>
+        <textarea id="why-{{ l.id }}" name="reason" aria-describedby="why-{{ l.id }}-hint" required maxlength="500">{{ k.reason }}</textarea>
+        <p class="hint" id="why-{{ l.id }}-hint">{{ t("The advertiser and the owner will see this reason.") }}</p>
+        <div class="decide-row end">
+          <button type="button" class="plain" popovertarget="cancel-{{ l.id }}" popovertargetaction="hide">{{ t("Close") }}</button>
+          <button class="danger">{{ t("Review the cancellation") }}</button>
+        </div>
+      </form>
+    </div>
+    {% elif op and io.status == "accepted" and not r.cancelled_from %}<p class="quiet">{{ t("Ended") }}</p>
+    {% endif %}
+    {% if v.o %}
+    {% set stamped = not advertiser and io.status == "accepted" and v.filled and v.o.dates|length <= 7 %}
+    {{ strip(v.o, wd, v.mine, v.filled if stamped else none) }}
+    <p class="legend"><i class="key mine" style="--k:{{ v.o.daypart.color }}"></i> {{ t("This IO") }}{% if v.o.full %} · <i class="key full"></i> {{ t("Sold to others") }}{% endif %}{% if stamped %} · <em class="stamp">{{ t("SOLD") }}</em> {{ t("Sold out") }}{% endif %}</p>
+    {% if deciding %}
+    <p class="sr">{% if v.o.full %}{{ t("Already sold out on {days}.").format(days=days(v.o.full, wd)) }}{% elif v.filled %}{{ t("This IO takes 1 of {positions} positions. Full on {days} then.").format(positions=v.positions, days=days(v.filled, wd)) }}{% else %}{{ t("This IO takes 1 of {positions} positions. {n} stay free.").format(positions=v.positions, n=v.left) }}{% endif %}</p>
+    {% endif %}
+    {% for number, ds in v.clashes if deciding %}{% call note("status") %}{{ t("Accepting this fills {days}. Pending {number} can no longer be accepted for that day.").format(days=days(ds, wd), number=number) }}{% endcall %}{% endfor %}
+    {% endif %}
+    {% if owner and l not in shown %}{#- once the line has a schedule, its preview is there -#}
+    <p class="quiet">{{ t("The ad, as it will play") }}</p>
+    <cuelay-video src="/inbox/{{ io.id }}/lines/{{ l.id }}/ad.json"></cuelay-video>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if io.reference %}<p>{{ t("Reference") }}: {{ io.reference }}</p>{% endif %}
+  {% if io.note %}<p>{{ t("Note") }}: {{ io.note }}</p>{% endif %}
+  {% if d.vars and deciding %}
+  <h3>{{ t("Values") }}</h3>
+  {% for x in d.vars %}
+  <label>{{ x.name }}<input form="accept" name="var:{{ x.name }}" value="{{ f["var:" ~ x.name] if "var:" ~ x.name in f else x.suggested }}"></label>
+  <p class="hint">{{ t("Advertiser's suggestion: {value}").format(value=x.suggested) }}</p>
+  {% endfor %}
+  {% elif d.vars %}
+  {% call figures(t("Values")) %}
+    {% for x in d.vars %}{% set val = x.accepted or x.suggested %}
+    <div><dt>{{ x.name }}</dt><dd>{{ "—" if not val else val|int|money if val.isdigit() else val }}{% if x.changed %} <small>({{ t("changed by the owner") }})</small>{% endif %}</dd></div>
+    {% endfor %}
+  {% endcall %}
+  {% endif %}
+  </div>
+{% endcall %}

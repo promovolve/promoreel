@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% from "components/table.html" import table, td %}
+{% block title %}{{ t("Venue types") }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Venue types") }}</h1>
+{{ alert(error) }}
+{#- each row is one form (its inputs point at it); Delete posts the same form elsewhere -#}
+{% set k = cols(t("Japanese name"), t("English name"), Col(t("Save"), cls="act")) %}
+{% call table(k) %}
+  {% for v in kinds %}
+  <tr>
+    {{- td(k[0], '<input name="ja" form="k-%s" value="%s" required aria-label="%s">'|format(v.id, v.ja|e, t("Japanese name"))|safe) }}
+    {{- td(k[1], '<input name="en" form="k-%s" value="%s" required aria-label="%s">'|format(v.id, v.en|e, t("English name"))|safe) }}
+    {%- call td(k[2]) %}<form id="k-{{ v.id }}" method="post" action="/op/venue-kinds/{{ v.id }}"><button>{{ t("Save") }}</button> <button formaction="/op/venue-kinds/{{ v.id }}/delete" formnovalidate class="quiet" onclick='return confirm({{ t("Delete this venue type? Its venues are left with no type.")|tojson }})'>{{ t("Delete") }}</button></form>{% endcall %}</tr>
+  {% endfor %}
+  <tr>
+    {{- td(k[0], '<input name="ja" form="k-new" required aria-label="%s">'|format(t("Japanese name"))|safe) }}
+    {{- td(k[1], '<input name="en" form="k-new" required aria-label="%s">'|format(t("English name"))|safe) }}
+    {%- call td(k[2]) %}<form id="k-new" method="post" action="/op/venue-kinds"><button>{{ t("Add") }}</button></form>{% endcall %}</tr>
+{% endcall %}
+{% endblock %}

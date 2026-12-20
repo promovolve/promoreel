@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Getting started") }} · {{ site }}{% endblock %}
+{% from "_terms.html" import fields with context %}
+{% from "components/alert.html" import alert %}
+{% from "components/venue_form.html" import venue_form with context %}
+{#- every step is drawn into #start in place: a saved form's next step, a poll's, a link's -#}
+{% set hx = 'hx-target="#start" hx-select="#start" hx-swap="outerHTML"' %}
+{% macro go(kind, text, class="") %}<a href="/start?kind={{ kind }}" hx-get="/start?kind={{ kind }}" {{ hx|safe }} hx-push-url="true"{% if class %} class="{{ class }}"{% endif %}>{{ text }}</a>{% endmacro %}
+{% macro slot_form(placement) %}
+<form method="post" action="/slots" hx-post="/slots" {{ hx|safe }}>
+<input type="hidden" name="next" value="/start">
+{{ fields(f, placement=placement) }}
+<button>{{ t("Create") }}</button>
+</form>
+{% endmacro %}
+{% block main %}
+<h1>{{ t("Getting started") }}</h1>
+{% set names = {"venue": t("Venue"), "slot": t("Screen slot"), "approval": t("Operator's approval"), "pairing": t("Pairing")} %}
+<div id="start"{% if step in ("approval", "pairing") %} hx-get="/start?step={{ step }}" hx-trigger="every 3s" hx-select="#start" hx-swap="outerHTML"{% endif %}>
+{% if step in names %}
+{#- the screens path: done steps ticked, this one marked, none linked -#}
+{% set at = names|list %}
+<ol class="chain">{% for key, name in names.items() %}<li{% if key == step %} aria-current="step"{% elif loop.index0 > at.index(step) %} class="next"{% endif %}>{{ name }}{% if loop.index0 < at.index(step) %} ✓{% endif %}</li>{% endfor %}</ol>
+{% endif %}
+{{ alert(error) }}
+{% if rejected %}<p><a href="/slots/{{ rejected[0] }}">{{ t("Rejected (reason: {reason})").format(reason=rejected[2]) }}</a></p>{% endif %}
+{% if step == "where" %}
+<h2>{{ t("Where will ads show?") }}</h2>
+<p>{{ go("screen", t("Screens"), "button") }} {{ go("web", t("Web pages"), "button plain") }}</p>
+{% elif step == "venue" %}
+{% if session.role == "admin" %}{{ venue_form("/settings/venues", f, f.get("photo"), "/start", hx) }}
+{% else %}<p>{{ t("An admin adds venues.") }}</p>{% endif %}
+{% elif step == "slot" %}{{ slot_form("screen") }}
+{% elif step == "web" %}
+<h2>{{ t("Web pages") }}</h2>
+{{ slot_form("page") }}
+{% elif step in ("approval", "pairing") %}
+{% if step == "approval" %}<p>{{ t("Waiting for the operator to approve the slot.") }}</p>{% endif %}
+<ol>
+<li>{{ t("On a device plugged into the TV, open this address in a current browser such as Chrome:") }}<br><strong>{{ address }}</strong><br>{{ t("It shows a QR code and a code.") }}</li>
+<li>{{ t("Scan the QR code with your phone, signed in to this account.") }}</li>
+</ol>
+<p><a href="/slots/{{ slot_id }}/screens">{{ t("No phone? Enter the TV's code here") }}</a></p>
+{% if step == "approval" %}<p><a href="/slots/{{ slot_id }}">{{ t("Set up its content while you wait") }}</a></p>{% endif %}
+{% else %}
+<p>{{ t("Your screen is connected.") if paired else t("Your web slot is waiting for the operator's approval.") }}</p>
+<p>{% if paired %}<a href="/slots/{{ slot_id }}/screens">{{ t("See your screen") }}</a> {% endif %}<a href="/">{{ t("Go to home") }}</a></p>
+{% endif %}
+{% if step in names %}<p>{{ go("web", t("Use web pages instead")) }}</p>{% endif %}
+</div>
+<script type="module" src="/static/design/photo.js"></script>
+{% endblock %}

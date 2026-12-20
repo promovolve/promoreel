@@ -1,0 +1,44 @@
+{#- the owner decides a pending IO: the panel beside what was sold (reads from the includer: `d`, `share`, `late`, `scheduling`, `f`, `error`, `wd`, `today`, `tz`, `zone`, `now`, `locale`, `in_list`) -#}
+{% from "components/period.html" import period with context %}
+{% from "components/alert.html" import alert, note with context %}
+{% from "components/day.html" import wday, md with context %}
+{% set io, advertiser, owner, op = d.io, d.side == "advertiser", d.side == "owner", d.side == "operator" %}
+{% set deciding = owner and io.status == "pending" %}
+<div class="decide">
+<aside class="panel" aria-label="{{ t('Decision') }}">
+  {{ alert(error) }}
+  {% if d.own %}
+  <p class="quiet">{{ t("After that it is cancelled automatically.") }}</p>
+  {% else %}
+  <p class="quiet">{{ t("After that it is cancelled automatically and the advertiser is refunded.") }}</p>
+  <p class="take"><span>{{ t("You receive") }}</span> <b class="num">{{ share|money }}</b></p>
+  <p class="quiet">{{ t("Total {total} − fee {pct}%").format(total=d.lines|sum(attribute="amount")|money, pct=io.fee_pct) }}</p>
+  <p class="quiet">{{ t("Paid the day after each day airs. Screens pay automatically at 95% delivery or more; days below that are checked by the operator.") }}</p>
+  {% endif %}
+  <ul class="says">
+    {% for l in d.lines %}{% set v = d.views[loop.index0] %}<li>{{ t("Sells 1 position of {kind} on {slot}, {first} – {last}: {days}, {hours}.").format(kind=l.daypart_name, slot=l.slot_name, first=wday(l.first_day, wd), last=wday(l.last_day, wd), days=period("day", v.n), hours=t("{h} h in total").format(h=v.hours)) }}</li>{% endfor %}
+  </ul>
+  {#- only an own IO can still be pending once its days start: say what acceptance won't measure -#}
+  {% if late %}{% set names, gone, warn, ns = [], [], [], namespace(left=0) %}
+  {% for x, hours in late %}{% set name = t("today ({day})").format(day=md(x)) if x == today else wday(x, wd) %}{% set _ = names.append(name) %}{% if x == today and hours %}{% set ns.left = hours %}{% else %}{% set _ = gone.append(name) %}{% endif %}{% endfor %}
+  {% set _ = warn.append(t("Today ({day}) has already started.").format(day=md(today)) if late|length == 1 and late[0][0] == today else (t("{days} has already started.") if late|length == 1 else t("{days} have already started.")).format(days=names|join(t(", ")))) %}
+  {% if ns.left %}{% set _ = warn.append(t("If you accept, today's delivery is measured from the time you accept (1 hour left).") if ns.left == 1 else t("If you accept, today's delivery is measured from the time you accept ({n} hours left).").format(n=ns.left)) %}{% endif %}
+  {% if gone %}{% set _ = warn.append(t("Delivery on {days} is not measured, even if you accept.").format(days=gone|join(t(", ")))) %}{% endif %}
+  {% call note("status") %}{{ warn|join("" if locale == "ja" else " ") }}{% endcall %}
+  {% endif %}
+  <form id="accept" method="post" action="/inbox/{{ io.id }}/accept"{% if in_list %} hx-post="/inbox/{{ io.id }}/accept" hx-target="#inbox" hx-swap="outerHTML show:top showTarget:tr:has(+.review),#inbox>[role=status]"{% endif %}>
+    {% if not d.own %}
+    <label class="check"><input type="checkbox" name="schedule" aria-describedby="schedule-hint"{% if (f.schedule if f.schedule is defined else scheduling) %} checked{% endif %}> {{ t("Let this advertiser schedule its own ads") }}</label>
+    <p class="hint" id="schedule-hint">{{ t("Its new ads play without your approval. You can stop any of them.") }}</p>
+    {% else %}
+    <p class="hint">{{ t("You can swap the videos at any time.") }}</p>
+    {% endif %}
+    <button>{{ t("Accept") }}</button></form>
+    <form method="post" action="/inbox/{{ io.id }}/decline" class="decline"{% if in_list %} hx-post="/inbox/{{ io.id }}/decline" hx-target="#inbox" hx-swap="outerHTML show:top showTarget:tr:has(+.review),#inbox>[role=status]"{% endif %}>
+      <label>{{ t("Reason") }}<textarea name="reason" required>{{ f.reason }}</textarea></label>
+      <button class="danger">{{ t("Decline") }}</button>
+    </form>
+</aside>
+<div class="lines">
+{% include "_bought.html" %}
+</div></div>

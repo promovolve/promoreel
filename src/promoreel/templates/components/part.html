@@ -1,0 +1,4 @@
+{#- A page's section: a heading and its body (the call block). `id` names the heading, so two on a page differ; `kind`: "now" for a side's own work (its counts stand out), "other" for another side's (quieter), "lead" for the money that leads a page. The heading may be markup. -#}
+{% macro part(id, heading, kind="") -%}
+<section class="part{% if kind %} {{ kind }}{% endif %}" aria-labelledby="{{ id }}"><h2 id="{{ id }}">{{ heading }}</h2>{{ caller() }}</section>
+{%- endmacro %}

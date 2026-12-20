@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Join {org}").replace("{org}", org.name) }} · {{ site }}{% endblock %}
+{% block main %}
+<h1>{{ t("Join {org}").replace("{org}", org.name) }}</h1>
+<form data-passkey="register:join">
+  <input type="hidden" name="token" value="{{ token }}">
+  <label>{{ t("Email") }} <input name="email" type="email" maxlength="254" required autocomplete="email"></label>
+  <label>{{ t("Your name") }} <input name="display_name" maxlength="200" required autocomplete="name"></label>
+  <button>{{ t("Join with a passkey") }}</button>
+  <p class="error" role="alert"></p>
+</form>
+{% endblock %}

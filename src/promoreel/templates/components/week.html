@@ -1,0 +1,8 @@
+{#- A week of 7 days × 24 hours, the timetable's form: an hours header, then a row per day named
+    from `days` (7 names, Monday first); `caller(wd, h)` draws each cell. -#}
+{% macro week(days) -%}
+<div class="hours" aria-hidden="true"><span></span>{% for h in range(24) %}<span>{{ t("{h}:00").format(h=h) if h % 3 == 0 }}</span>{% endfor %}</div>
+{% for wd in range(7) %}<div class="row"><b>{{ days[wd] }}</b>
+  {%- for h in range(24) %}{{ caller(wd, h) }}{% endfor %}</div>
+{% endfor %}
+{%- endmacro %}
