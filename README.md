@@ -19,6 +19,8 @@ ads play in a browser on each screen.
 - **People in front of the screen** stay anonymous. An owner's member app can give coupons for scans
   without telling Promoreel who the member is.
 
+![The ad editor: a QR code placed on a video, shown for the whole clip, with its link, position, timing and where it shows in the side panel](docs/images/editor.png)
+
 The pages are in English and Japanese. Amounts are in one currency per installation: JPY, USD, EUR,
 GBP, KRW, CNY or TWD.
 
