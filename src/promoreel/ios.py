@@ -997,15 +997,28 @@ async def decline(
     return await _close(conn, io, "declined", now, stripe)
 
 
-def can_withdraw(io: Io, vars: list[Var], at: datetime) -> bool:
-    """Accepted, until it starts: if the owner changed a value, or on the org's own slot, where
-    nobody else agreed to it and nothing was paid."""
-    return io.status == "pending" or (
-        io.status == "accepted"
-        and (io.advertiser_id == io.owner_org_id or any(v.changed for v in vars))
-        and io.starts_at is not None
-        and at < io.starts_at
+def can_withdraw(io: Io, vars: list[Var], at: datetime, running: bool) -> bool:
+    """Accepted: until it starts if the owner changed a value; on the org's own slot, where nobody
+    else agreed to it and nothing was paid, while a line is `running` (on air or still to air)."""
+    if io.status != "accepted":
+        return io.status == "pending"
+    if io.advertiser_id == io.owner_org_id:
+        return running
+    return any(v.changed for v in vars) and io.starts_at is not None and at < io.starts_at
+
+
+async def _running(
+    conn: AsyncConnection, io_id: UUID, now: datetime
+) -> list[tuple[UUID, UUID, date, date]]:
+    """The lines on air or still to air: (line, booking, first day, today in its zone)."""
+    cur = await conn.execute(
+        "select l.id, b.id, b.first_day, (%(now)s at time zone s.timezone)::date from io_lines l"
+        " join bookings b on b.id = l.booking_id join slots s on s.id = l.slot_id"
+        " where l.io_id = %(io)s and b.status = 'active'"
+        " and b.last_day >= (%(now)s at time zone s.timezone)::date",
+        {"now": now, "io": io_id},
     )
+    return await cur.fetchall()
 
 
 async def withdraw(
@@ -1018,8 +1031,14 @@ async def withdraw(
 ) -> Io:
     now = _now(at)
     io = await _lock(conn, "advertiser_id", advertiser_id, io_id)
-    if not can_withdraw(io, await io_vars(conn, io), now):
+    running = await _running(conn, io_id, now)
+    if not can_withdraw(io, await io_vars(conn, io), now, bool(running)):
         raise IoError("This IO can't be withdrawn now.")
+    if io.status == "accepted" and io.starts_at and io.starts_at <= now:
+        # its own slot's, on air: ended from today; the days before stay in its results
+        for line_id, booking, first_day, today in running:
+            await settlement.end_line(conn, line_id, booking, first_day, today)
+        return io
     if io.status == "accepted":
         for line in await io_lines(conn, io_id):
             if line.booking_id:

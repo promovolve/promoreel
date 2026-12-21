@@ -216,6 +216,10 @@
 {% endif %}
 
 {% if advertiser and withdrawable %}
+{%- if io.status == "accepted" and io.starts_at <= now %}
+{{ remove("/ios/%s/withdraw"|format(io.id), t("End this booking"), t("End it now? The ad stops playing, and today's plays aren't counted in the results.")) }}
+{%- else %}
 {{ remove("/ios/%s/withdraw"|format(io.id), t("Withdraw"), t("Withdraw this application?")) }}
+{%- endif %}
 {% endif %}
 {% endblock %}

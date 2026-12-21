@@ -245,6 +245,11 @@ JA: dict[str, str] = {
         "申込書に入っています。先に申込書から外してください。"
     ),
     "In the playlist of": "プレイリストに入っています：",
+    "Booked:": "予約されています：",
+    "{number} (until {day})": "{number}（{day}まで）",
+    "It's booked, so it can't be deleted until the booking ends.": (
+        "予約されているため、掲載が終わるまで削除できません。"
+    ),
     "It's in a playlist. Take it out there first.": (
         "プレイリストに入っています。先にプレイリストから外してください。"
     ),
@@ -905,6 +910,10 @@ JA: dict[str, str] = {
     "Send": "広告掲載を申し込む",
     "Withdraw": "取り下げる",
     "Withdraw this application?": "この広告掲載申込を取り下げますか？",
+    "End this booking": "掲載を終了",
+    "End it now? The ad stops playing, and today's plays aren't counted in the results.": (
+        "今すぐ終了しますか？広告の放映が止まり、今日の放映は結果に数えられません。"
+    ),
     "Stop {name}? It stays off this application.": "「{name}」を止めますか？この申込では元に戻せません。",
     "Expires": "回答期限",
     "changed by the owner": "オーナーが変更",
@@ -1391,7 +1400,7 @@ JA: dict[str, str] = {
     "Not measured: before acceptance": "承認前のため計測なし",
     "{day}: {text}": "{day}：{text}",
     "Cancelled by the operator from {date} (reason: {reason})": "運営者が {date} から取り消しました（理由: {reason}）",  # noqa: E501
-    "Cancelled by the operator from {date}.": "運営者が {date} から取り消しました。",
+    "Ended early, from {date}.": "{date}から掲載を終了しました。",
     "Waiting for the owner's answer": "オーナーの承認待ち",
     "What was booked": "予約内容",
     "{amount} went back to {advertiser}.": "{amount} を{advertiser}に返金しました。",

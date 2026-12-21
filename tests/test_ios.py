@@ -655,8 +655,9 @@ async def test_withdraw_rules(pool: AsyncConnectionPool) -> None:
         lines = await io_lines(conn, chg.id)
         got = await get_io(conn, m.advertiser.id, chg.id)
         assert got and got.starts_at
-        assert can_withdraw(got, await io_vars(conn, got), got.starts_at - timedelta(seconds=1))
-        assert not can_withdraw(got, await io_vars(conn, got), got.starts_at)
+        vars = await io_vars(conn, got)
+        assert can_withdraw(got, vars, got.starts_at - timedelta(seconds=1), True)
+        assert not can_withdraw(got, vars, got.starts_at, True)
         w = await withdraw(conn, m.advertiser.id, chg.id, AT, stripe=PAY)
         assert w.status == "withdrawn"
         cur = await conn.execute(
@@ -1483,9 +1484,15 @@ async def test_an_ad_is_deleted_hidden_or_refused(pool: AsyncConnectionPool) -> 
         ad = (await (await conn.execute(ad_of, (m.version,))).fetchone())[0]  # type: ignore
         line = await add_line(conn, m.advertiser.id, m.slot.id, m.version, "day", MON, 1, None, False, AT)  # fmt: skip  # noqa: E501
         with pytest.raises(AdError, match="It's in an application. Remove it there first."):
-            await remove_ad(conn, m.advertiser.id, ad)
+            await remove_ad(conn, m.advertiser.id, ad, AT)
         await send(conn, m.advertiser.id, line.io_id, "W", "", "", {"price": "¥1"}, AT, stripe=PAY)
-        assert await remove_ad(conn, m.advertiser.id, ad) == "hidden"
+        with pytest.raises(AdError, match="It's booked"):  # waiting for an answer
+            await remove_ad(conn, m.advertiser.id, ad, AT)
+        await accept(conn, m.owner.id, line.io_id, {}, AT, stripe=PAY)
+        with pytest.raises(AdError, match="It's booked"):  # its last day, 23:59 in Tokyo
+            await remove_ad(conn, m.advertiser.id, ad, datetime(2026, 12, 7, 14, 59, tzinfo=UTC))
+        over = datetime(2026, 12, 7, 15, tzinfo=UTC)
+        assert await remove_ad(conn, m.advertiser.id, ad, over) == "hidden"
         assert ad not in [a.id for a, _ in await org_ads(conn, m.advertiser.id)]
         with pytest.raises(IoError, match="Choose one of your ads."):  # its version, not choosable
             await add_line(conn, m.advertiser.id, m.slot.id, m.version, "day", TUE, 1, None, False, AT)  # fmt: skip  # noqa: E501
@@ -1501,8 +1508,8 @@ async def test_an_ad_is_deleted_hidden_or_refused(pool: AsyncConnectionPool) -> 
             (m.slot.id, video.id),
         )
         with pytest.raises(AdError, match="It's in a playlist. Take it out there first."):
-            await remove_ad(conn, m.owner.id, video.id)
-        assert await remove_ad(conn, m.advertiser.id, unused.id) == "deleted"
+            await remove_ad(conn, m.owner.id, video.id, AT)
+        assert await remove_ad(conn, m.advertiser.id, unused.id, AT) == "deleted"
         assert await (await conn.execute("select from ads where id = %s", (unused.id,))).fetchone() is None  # noqa: E501
 
 
@@ -1537,7 +1544,7 @@ async def test_an_ad_that_ran_is_hidden_even_without_a_line_or_schedule(
         )
         # it aired as a scheduled extra, then the owner stopped it: its schedule rows are gone
         await conn.execute("update bookings set stopped_ads = stopped_ads || %s", (extra.id,))
-        assert await remove_ad(conn, m.advertiser.id, extra.id) == "hidden"
+        assert await remove_ad(conn, m.advertiser.id, extra.id, AT) == "hidden"
 
 
 async def test_integration_off_waits_for_a_pending_coupon_or_survey(

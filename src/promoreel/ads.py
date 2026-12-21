@@ -3,7 +3,7 @@ Functions take `conn`, never commit."""
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -81,10 +81,33 @@ async def latest_version_at(conn: AsyncConnection, ad_id: UUID) -> datetime | No
     return row[0] if row else None
 
 
-async def remove_ad(conn: AsyncConnection, org_id: UUID, ad_id: UUID) -> str:
+async def booked(
+    conn: AsyncConnection, org_id: UUID, now: datetime
+) -> dict[UUID, list[tuple[UUID, str, date]]]:
+    """The org's ads a booking plays or will, or an application waits with (remove_ad refuses
+    them): each (IO id, number, last day)."""
+    cur = await conn.execute(
+        "select v.ad_id, i.id, i.number, max(coalesce(b.last_day, l.last_day))"
+        " from io_lines l join ios i on i.id = l.io_id join slots s on s.id = l.slot_id"
+        " left join bookings b on b.id = l.booking_id"
+        " cross join lateral (select (%(now)s at time zone s.timezone)::date as today) z"
+        " join ad_versions v on v.id = l.version_id or v.id in (select x.version_id"
+        "  from booking_ads x where x.booking_id = b.id and coalesce(x.day, z.today) >= z.today)"
+        " join ads a on a.id = v.ad_id where a.org_id = %(org)s and (i.status = 'pending'"
+        "  or (i.status = 'accepted' and b.status = 'active' and b.last_day >= z.today))"
+        " group by v.ad_id, i.id, i.number order by i.number",
+        {"now": now, "org": org_id},
+    )
+    out: dict[UUID, list[tuple[UUID, str, date]]] = {}
+    for ad, io, number, last in await cur.fetchall():
+        out.setdefault(ad, []).append((io, number, last))
+    return out
+
+
+async def remove_ad(conn: AsyncConnection, org_id: UUID, ad_id: UUID, now: datetime) -> str:
     """ "deleted" when nothing records it; "hidden" when an IO line, a schedule, a stop, or a
     result (views, scan links, answers) names it or its creative: records keep it. Refused while
-    it is in a draft line or a playlist."""
+    it is booked, or in a draft line or a playlist."""
     cur = await conn.execute(
         "select from ads where id = %s and org_id = %s and hidden_at is null for update",
         (ad_id, org_id),
@@ -108,6 +131,8 @@ async def remove_ad(conn: AsyncConnection, org_id: UUID, ad_id: UUID) -> str:
     cur = await conn.execute("select from playlist where ad_id = %s limit 1", (ad_id,))
     if await cur.fetchone() is not None:
         raise AdError("It's in a playlist. Take it out there first.")
+    if ad_id in await booked(conn, org_id, now):
+        raise AdError("It's booked, so it can't be deleted until the booking ends.")
     if found:
         await conn.execute("update ads set hidden_at = now() where id = %s", (ad_id,))
         return "hidden"

@@ -272,7 +272,7 @@ async def test_an_own_draft_just_says_send(
     assert "House screen 12/7</a>" in page and "¥" not in page
 
 
-async def test_an_org_withdraws_its_own_accepted_booking_until_it_starts(
+async def test_an_org_withdraws_its_own_accepted_booking_before_it_starts(
     pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, clock: list[datetime]
 ) -> None:
     """Nobody else agreed to it, nothing was paid; the booking gone, the integration turns on."""
@@ -302,10 +302,6 @@ async def test_an_org_withdraws_its_own_accepted_booking_until_it_starts(
     await login(pool, ui_at, await house_hand(pool))
     await ui_at.post("/account/side", data={"side": "advertiser"})
     path = f"/ios/{io.id}"
-    clock[0] = io.starts_at  # on air: it stays
-    assert f'action="{path}/withdraw"' not in (await ui_at.get(path)).text
-    assert (await ui_at.post(path + "/withdraw")).status_code == 400
-    clock[0] = FIXED
     assert f'action="{path}/withdraw"' in (await ui_at.get(path)).text
     assert (await ui_at.post(path + "/withdraw")).status_code == 303
     page = (await ui_at.get(path)).text
@@ -314,6 +310,72 @@ async def test_an_org_withdraws_its_own_accepted_booking_until_it_starts(
         cur = await conn.execute("select status from bookings")
         assert await cur.fetchall() == [("cancelled",)]
         await turn_on_integration(conn, h, "https://mart.example/scan")
+
+
+async def test_an_org_ends_its_own_booking_on_air_and_keeps_what_played(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, clock: list[datetime]
+) -> None:
+    from promoreel.settlement import pay_passed_days  # noqa: PLC0415
+    from test_delivery import local  # noqa: PLC0415
+
+    io = await _own_screen(pool, 5, FIXED)
+    async with pool.connection() as conn:
+        await pay_passed_days(conn, local(MON + timedelta(2), 7), stripe=PAY)
+        h = await accounts.house(conn)
+        [ad] = await (await conn.execute(
+            "select v.ad_id from io_lines l join ad_versions v on v.id = l.version_id"
+        )).fetchone() or [None]  # fmt: skip
+    assert h
+    clock[0] = local(MON + timedelta(2), 12)  # Wed, its third day
+    await login(pool, ui_at, await house_hand(pool))
+    await ui_at.post("/account/side", data={"side": "advertiser"})
+    path = f"/ios/{io}"
+    ads = (await ui_at.get("/ads")).text  # booked: Delete is off, and says by what and until when
+    assert f'action="/ads/{ad}/delete' not in ads
+    assert re.search(rf'Booked: <a href="{path}[^>]*>2026-\d+ \(until 12/11\)</a>', ads)
+    assert (await ui_at.post(f"/ads/{ad}/delete")).status_code == 409
+    page = (await ui_at.get(path)).text
+    assert f'action="{path}/withdraw"' in page and "End this booking" in page
+    assert (await ui_at.post(path + "/withdraw")).status_code == 303
+    page = (await ui_at.get(path)).text
+    assert "Ended early, from 12/9." in page and "by the operator" not in page
+    assert 'id="results"' in page and f'action="{path}/withdraw"' not in page
+    assert (await ui_at.post(path + "/withdraw")).status_code == 400  # once
+    async with pool.connection() as conn:
+        cur = await conn.execute("select status, last_day from bookings")
+        assert await cur.fetchall() == [("active", MON + timedelta(1))]
+    assert f'action="/ads/{ad}/delete' in (await ui_at.get("/ads")).text
+    assert (await ui_at.post(f"/ads/{ad}/delete")).status_code == 303
+
+
+async def test_ending_an_own_booking_leaves_a_finished_line_alone(
+    pool: AsyncConnectionPool,
+) -> None:
+    from promoreel.ios import withdraw  # noqa: PLC0415
+    from test_delivery import local  # noqa: PLC0415
+
+    io = await _own_screen(pool, 1, FIXED)
+    async with pool.connection() as conn:
+        h = await accounts.house(conn)
+        assert h
+        # a second line, still running: the first ended on Monday
+        await conn.execute(
+            "with b as (insert into bookings select (jsonb_populate_record(b, jsonb_build_object("
+            "'id', gen_random_uuid(), 'last_day', %s::date))).* from bookings b returning id)"
+            " insert into io_lines select (jsonb_populate_record(l, jsonb_build_object("
+            "'id', gen_random_uuid(), 'last_day', %s::date, 'booking_id', b.id))).*"
+            " from io_lines l, b",
+            (MON + timedelta(4), MON + timedelta(4)),
+        )
+        done = await withdraw(conn, h.id, UUID(io), local(MON + timedelta(2), 12), stripe=None)
+        assert done.status == "accepted"
+        cur = await conn.execute(
+            "select b.last_day, l.cancelled_from from io_lines l join bookings b"
+            " on b.id = l.booking_id order by b.last_day, l.cancelled_from nulls first"
+        )
+        assert await cur.fetchall() == [
+            (MON, None), (MON + timedelta(1), MON + timedelta(2))
+        ]  # fmt: skip
 
 
 async def test_the_draft_says_what_send_holds(

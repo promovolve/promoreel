@@ -33,6 +33,8 @@
     </div>
     {% if ad.id in playing %}{#- remove_ad refuses it: say why where the button is -#}
     <p class="remove"><button type="button" class="danger" disabled aria-describedby="playing-{{ ad.id }}">{{ t("Delete") }}</button> <span class="quiet" id="playing-{{ ad.id }}">{{ t("In the playlist of") }} {% for sid, name, reel in playing[ad.id] %}<a href="/slots/{{ sid }}/own{{ side_q }}">{{ name }}・{{ reel or t("Usual playlist") }}</a>{{ ", " if not loop.last }}{% endfor %}</span></p>
+    {% elif ad.id in booked %}
+    <p class="remove"><button type="button" class="danger" disabled aria-describedby="booked-{{ ad.id }}">{{ t("Delete") }}</button> <span class="quiet" id="booked-{{ ad.id }}">{{ t("Booked:") }} {% for io, number, last in booked[ad.id] %}<a href="/ios/{{ io }}?side=advertiser">{{ t("{number} (until {day})").format(number=number, day=last.strftime("%-m/%-d")) }}</a>{{ ", " if not loop.last }}{% endfor %}</span></p>
     {% else %}{{ remove("/ads/" ~ ad.id ~ "/delete" ~ side_q, t("Delete"), t("Delete it? It can't be undone.")) }}{% endif %}
   </li>
   {% endfor %}

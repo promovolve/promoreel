@@ -127,7 +127,7 @@ async def test_a_cancel_without_a_stored_reason_says_no_reason(
         )
     await login(pool, ui_at, await _user(pool, "b@example.com"))
     page = (await ui_at.get(f"/ios/{io_id}")).text
-    assert "Cancelled by the operator from 12/8." in page and "reason: )" not in page
+    assert "Ended early, from 12/8." in page and "reason: )" not in page
 
 
 async def _days(pool: AsyncConnectionPool) -> list[tuple[object, ...]]:

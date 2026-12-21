@@ -190,7 +190,8 @@ def router(media: Media) -> APIRouter:
         async with request.app.state.db().connection() as conn:
             mine = await ads.org_ads(conn, session.org.id)
             playing = await ads.in_playlists(conn, session.org.id)
-        return render(request, "ads.html", ads=mine, playing=playing)
+            booked = await ads.booked(conn, session.org.id, request.app.state.now())
+        return render(request, "ads.html", ads=mine, playing=playing, booked=booked)
 
     @r.post("/ads", dependencies=[Depends(same_origin)], response_model=None)
     async def create(request: Request, session: Session = Depends(require_maker)):
@@ -208,7 +209,7 @@ def router(media: Media) -> APIRouter:
             async with request.app.state.db().connection() as conn:
                 await assets.hold(conn)  # first, so nothing starts using its files meanwhile
                 names = (await assets.in_ads(conn, ad_id)).get(session.org.id, [])
-                await ads.remove_ad(conn, session.org.id, ad_id)
+                await ads.remove_ad(conn, session.org.id, ad_id, request.app.state.now())
                 free = await assets.release(conn, session.org.id, names)
         except ads.AdError as e:
             locale = locale_of(request)

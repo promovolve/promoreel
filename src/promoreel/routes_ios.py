@@ -152,7 +152,10 @@ def router() -> APIRouter:
         return render(
             request, "deal.html", status, error=error, kept=kept,
             choices=[(vs[0].id, a.id, a.name) for a, vs in mine if vs],
-            withdrawable=ios.can_withdraw(io, d.vars, now), **deal_args(request, d, now),
+            withdrawable=ios.can_withdraw(
+                io, d.vars, now, any(s in ("scheduled", "on_air") for s in d.states)
+            ),
+            **deal_args(request, d, now),
         )  # fmt: skip
 
     async def line_of(request: Request, conn: Any, io_id: UUID, line_id: UUID) -> ios.Line:

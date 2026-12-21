@@ -440,14 +440,23 @@ async def cancel_from(
     for d in [Day(*r) for r in await cur.fetchall()]:
         if d.status == "waiting":
             await close_day(conn, d, status=status, release_pct=pct, at=now, stripe=stripe)
+    await end_line(conn, line_id, booking, first_day, first)
+    await conn.execute(
+        "update io_lines set cancel_reason = %s, cancelled_by = %s where id = %s",
+        (reason, by.id, line_id),
+    )
+
+
+async def end_line(
+    conn: AsyncConnection, line_id: UUID, booking: UUID, first_day: date, first: date
+) -> None:
+    """Stops a line's active booking from `first`; the days before it stay as they ran."""
     if first <= first_day:
         await bookings.cancel(conn, booking, from_io=True)
     else:
         await bookings.end_before(conn, booking, first)
     await conn.execute(
-        "update io_lines set cancelled_from = %s, cancel_reason = %s, cancelled_by = %s"
-        " where id = %s",
-        (max(first, first_day), reason, by.id, line_id),
+        "update io_lines set cancelled_from = %s where id = %s", (max(first, first_day), line_id)
     )
 
 
