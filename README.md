@@ -1,5 +1,7 @@
 # Promoreel
 
+English | [日本語](README.ja.md)
+
 Sell ad space on your own screens and web pages. Promoreel is a self-hosted marketplace for
 interactive video ads: owners of screens set hours and prices, advertisers book them online, and the
 ads play in a browser on each screen.
@@ -34,12 +36,11 @@ things will change.
 You need [uv](https://docs.astral.sh/uv/), Node 22 or later, and Postgres 15 or later (Docker runs
 one below).
 
-Clone Promoreel and Cuelay **side by side**, with Cuelay on its `rotate` branch, and build the editor
-and players:
+Clone Promoreel and Cuelay **side by side**, and build the editor and players:
 
 ```sh
 git clone https://github.com/promovolve/promoreel.git
-git clone -b rotate https://github.com/promovolve/cuelay.git
+git clone https://github.com/promovolve/cuelay.git
 npm --prefix cuelay ci
 npm --prefix promoreel/design ci
 npm --prefix promoreel/design run build
@@ -64,12 +65,15 @@ Use `localhost`, not `127.0.0.1`: passkeys don't work on an IP address.
 
 Then, to see something play:
 
-1. Press **Owner** at the top right and make a slot under **Slots**. Then choose **Back to the
-   operator** in the menu beside it, and approve the slot.
-2. Open <http://localhost:8140/screen> in another window, and enter its code on the slot's
-   **Screens** tab.
-3. Make a video under **Videos**, press **Put on screens**, and add it on the slot's **Programme**
-   tab.
+1. Press **Owner** at the top right. **Getting started** opens: choose **Screens**, add a venue, then
+   make a slot.
+2. Open <http://localhost:8140/screen> in another window: it shows a code. On **Getting started**,
+   press **No phone? Enter the TV's code here**, enter that code and a name for the screen, and press
+   **Save**.
+3. Choose **Back to the operator** in the account menu (the button with your organisation's name or
+   your email), and approve the slot under **Slots**.
+4. Press **Owner** again, make a video under **Videos**, press **Put on screens** in its editor, and
+   add it on the slot's **Programme** tab.
 
 **Help** in the menu explains every page for the side you are on.
 
