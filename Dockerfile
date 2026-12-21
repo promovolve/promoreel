@@ -7,6 +7,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-install-project   # the locked dependencies, ohra[web,postgres] among them
 COPY src ./src
+RUN test -f src/promoreel/static/design/screen.js || { echo "No design bundle: npm --prefix design run build" >&2; exit 1; }
 COPY deploy/k8s/logging.ini ./
 RUN uv sync --frozen   # Promoreel itself, editable: runs from src/, design bundle included
 # Not root, and the app's files stay root's: the pod mounts the only writable places, /tmp and /app/media
