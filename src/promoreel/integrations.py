@@ -18,7 +18,7 @@ class IntegrationError(ValueError):
     pass
 
 
-RUNNING = "Your slots have bookings running. Ask the operator to turn the integration on."
+RUNNING = "Your slots have bookings running. Turn it on when they end."
 
 
 @dataclass(frozen=True)

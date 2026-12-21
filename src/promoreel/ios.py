@@ -987,9 +987,11 @@ async def decline(
 
 
 def can_withdraw(io: Io, vars: list[Var], at: datetime) -> bool:
+    """Accepted, until it starts: if the owner changed a value, or on the org's own slot, where
+    nobody else agreed to it and nothing was paid."""
     return io.status == "pending" or (
         io.status == "accepted"
-        and any(v.changed for v in vars)
+        and (io.advertiser_id == io.owner_org_id or any(v.changed for v in vars))
         and io.starts_at is not None
         and at < io.starts_at
     )

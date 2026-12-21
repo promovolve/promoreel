@@ -380,7 +380,7 @@ JA: dict[str, str] = {
     "An owner needs a name.": "オーナーには名前が必要です。",
     "No such owner.": "そのオーナーは見つかりません。",
     "The integration is off.": "連携はオフです。",
-    "Your slots have bookings running. Ask the operator to turn the integration on.": "配信面に進行中の広告掲載申込があります。連携のオンは運営者に依頼してください。",  # noqa: E501
+    "Your slots have bookings running. Turn it on when they end.": "配信面に進行中の広告掲載申込があります。終了してからオンにしてください。",  # noqa: E501
     "Only an active owner can turn the integration on.": "連携をオンにできるのは有効なオーナーのみです。",  # noqa: E501
     # slots
     "Slots": "配信面",

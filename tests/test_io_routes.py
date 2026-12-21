@@ -249,6 +249,50 @@ async def test_an_own_draft_just_says_send(
     assert "House screen 12/7</a>" in page and "¥" not in page
 
 
+async def test_an_org_withdraws_its_own_accepted_booking_until_it_starts(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, clock: list[datetime]
+) -> None:
+    """Nobody else agreed to it, nothing was paid; the booking gone, the integration turns on."""
+    from promoreel.ads import create_ad  # noqa: PLC0415
+    from promoreel.integrations import turn_on_integration  # noqa: PLC0415
+    from promoreel.ios import accept, add_line, send  # noqa: PLC0415
+
+    m = await market(pool)
+    async with pool.connection() as conn:
+        h = await accounts.house(conn)
+        assert h
+        screen = await make_slot(conn, h, "House screen")
+        await site_on(conn, screen)
+        cur = await conn.execute(
+            "insert into ad_versions (ad_id, creative)"
+            " select %s, creative from ad_versions where id = %s returning id",
+            ((await create_ad(conn, h.id)).id, m.version),
+        )
+        row = await cur.fetchone()
+        assert row
+        line = await add_line(conn, h.id, screen.id, row[0], "day", MON, 1, None, False, FIXED)
+        io = await send(
+            conn, h.id, line.io_id, "Test", "", "", {"price": "¥1"}, FIXED, stripe=None
+        )
+        io = await accept(conn, h.id, io.id, {}, FIXED, stripe=None)
+    assert io.starts_at
+    await login(pool, ui_at, await house_hand(pool))
+    await ui_at.post("/account/side", data={"side": "advertiser"})
+    path = f"/ios/{io.id}"
+    clock[0] = io.starts_at  # on air: it stays
+    assert f'action="{path}/withdraw"' not in (await ui_at.get(path)).text
+    assert (await ui_at.post(path + "/withdraw")).status_code == 400
+    clock[0] = FIXED
+    assert f'action="{path}/withdraw"' in (await ui_at.get(path)).text
+    assert (await ui_at.post(path + "/withdraw")).status_code == 303
+    page = (await ui_at.get(path)).text
+    assert "Withdrawn" in page and "¥0" not in page and "refund" not in page.lower()
+    async with pool.connection() as conn:
+        cur = await conn.execute("select status from bookings")
+        assert await cur.fetchall() == [("cancelled",)]
+        await turn_on_integration(conn, h, "https://mart.example/scan")
+
+
 async def test_the_draft_says_what_send_holds(
     pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
 ) -> None:

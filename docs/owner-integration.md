@@ -35,8 +35,7 @@ and presses **Turn on**. The page shows the **API key** once, and the **API base
 the key in the server's secrets. If it is lost or leaks, **Rotate key** makes a new one, also
 shown once, and the old one stops working at once. The scan page URL can be changed there too.
 
-Turning it on is refused while the owner's slots have bookings running. The page says to ask
-the operator.
+Turning it on is refused while the owner's slots have bookings running: turn it on when they end.
 
 Every call sends the key as `Authorization: Bearer <key>` and JSON bodies with
 `Content-Type: application/json`. An unknown key gets `401 {"error": "Unknown owner key."}`.
