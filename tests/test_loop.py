@@ -19,6 +19,13 @@ def test_build_loop() -> None:
     assert len(build_loop([B], o * 30, 6)) == 300
 
 
+def test_booked_ads_are_spread_through_the_loop() -> None:
+    a, c, w = {"booking": "a"}, {"booking": "c"}, {"widget": "weather"}
+    assert build_loop([a, c], [w], 10) == [a, w, w, w, w, c, w, w, w, w]
+    assert build_loop([a, B, c], o[:5], 8) == [a, o[0], B, o[1], o[2], c, o[3], o[4]]
+    assert build_loop([a, B, c], o[:1], 4) == [a, B, c, o[0]]
+
+
 def test_a_truncated_list_ends_on_a_whole_loop():
     loop = build_loop([B], o * 30, 7)
     assert len(loop) % 7 == 0 and loop[-7]["booking"] == "b"
@@ -37,6 +44,8 @@ def test_a_set_takes_even_turns_loop_by_loop() -> None:
     assert show(build_loop([r], o[:4], 3)) == ["x", 1, 2, "y", 3, 4]
     assert show(build_loop([r], o[:6], 3)) == ["x", 1, 2, "y", 3, 4, "x", 5, 6, "y", 1, 2]
     assert show(build_loop([r], [], 3)) == ["x", "y"]
+    b = {"booking": "b", "n": "b"}
+    assert show(build_loop([r, b], o[:4], 4)) == ["x", 1, "b", 2, "y", 3, "b", 4]
     two = build_loop([r, turns("s", "p", "q", "w")], [], 2)
     assert show(two) == ["x", "p", "y", "q", "x", "w", "y", "p", "x", "q", "y", "w"]
     assert all("turns" not in e for e in two)

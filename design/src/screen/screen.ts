@@ -202,7 +202,7 @@ function show(list: Entry[], name: string): void {
     playing: () => playing(player) || (mounting !== undefined && performance.now() < mounting.until),
     setTimer: (f, ms) => setTimeout(f, ms),
     clearTimer: t => clearTimeout(t as ReturnType<typeof setTimeout>),
-  });
+  }, sequence?.last); // fetched again mid-loop, it carries on after what was up
   sequence.start();
   if (idle) say(idle, name);
   const here = away?.querySelector('small');

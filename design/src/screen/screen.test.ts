@@ -201,6 +201,27 @@ test('a widget is drawn over the player and its turn is recorded as own contentâ
   expect(sent.every(e => e.booking === undefined)).toBe(true);
 });
 
+test('a list fetched again mid-loop carries on, so its first ad is not played more than the others', async () => {
+  let push!: () => void;
+  const day = new Date().toISOString().slice(0, 10);
+  const booked = (booking: string) => ({ video: `https://cdn.example/${booking}.mp4`, clickThrough: null, adParameters: '{}', creative: fixture(), booking });
+  await load(async url => {
+    if (url.endsWith('/screen/events')) return new Response(new ReadableStream({ start(c) { push = () => c.enqueue(new TextEncoder().encode('event: changed\ndata: \n\n')); push(); } }));
+    if (url.endsWith('/screen/state')) return Response.json({ ads: [booked('a'), widget(day), booked('b'), widget(day)], until: '', seconds: 3600, name: 'Till 1' });
+    return Response.json({ accepted: 0 });
+  });
+  const player = document.querySelector<HTMLElement>('cuelay-video')!;
+  const started: (string | undefined)[] = [];
+  player.addEventListener('cuelay-play', e => { const d = (e as CustomEvent<{ event: string; booking?: string }>).detail; if (d.event === 'attempt') started.push(d.booking); });
+  await vi.advanceTimersByTimeAsync(0);
+  player.shadowRoot!.querySelector('video')!.dispatchEvent(new Event('error')); // `a`, up since the list came, is over
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(document.querySelector('.ew')).not.toBeNull(); // the widget after it
+  push();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(started).toEqual(['b']);
+});
+
 /** A screen whose list is answered when the test says, after an ad's attempt that has not mounted yet. */
 async function attemptedThenWidget(): Promise<HTMLElement> {
   vi.useRealTimers();

@@ -1,6 +1,6 @@
 // What a list with widgets plays in turn: Cuelay plays each run of ads between widgets, the screen draws each widget.
 // Cuelay is told only lists: the run, and, once the run's last ad is up, an empty one, so it goes idle after that ad.
-import type { Ad } from '../../../../cuelay/src/player/slot';
+import { nextIndex, type Ad } from '../../../../cuelay/src/player/slot';
 import { isWidget, type Entry, type Widget } from './entry';
 
 type Io = {
@@ -16,7 +16,13 @@ const GRACE_S = 3; // an ad that stops itself raises no complete: its run ends t
 const RECHECK_MS = 1000; // a widget waiting for an ad still up looks again this often
 
 export class Sequence {
+  /** The entry last up. The list fetched after this one carries on from it: started over each time, its first ad
+   *  would play more than the others. */
+  last: { index: number; booking: string | undefined } | undefined;
   private steps: (Ad[] | Widget)[] = [];
+  private from: number[] = []; // each step's first entry
+  private run: Ad[] = []; // what the player was last given to play,
+  private base = 0; // and the entry it starts at
   private wrap = 0; // where the steps start again
   private i = 0;
   private ending = false; // the run's last ad is up
@@ -24,29 +30,33 @@ export class Sequence {
   private hide: (() => void) | undefined; // takes the widget on screen down
   private widgets: boolean;
 
-  constructor(private entries: Entry[], private io: Io) {
+  constructor(private entries: Entry[], private io: Io, last?: Sequence['last']) {
+    this.last = entries.length ? last : undefined;
     this.widgets = entries.some(isWidget);
-    for (const e of entries) {
-      const last = this.steps.at(-1);
-      if (isWidget(e)) this.steps.push(e);
-      else if (Array.isArray(last)) last.push(e);
-      else this.steps.push([e]);
-    }
+    entries.forEach((e, i) => {
+      const step = this.steps.at(-1);
+      if (!isWidget(e) && Array.isArray(step)) { step.push(e); return; }
+      this.steps.push(isWidget(e) ? e : [e]);
+      this.from.push(i);
+    });
     // Going round, the last run and the first are one: Cuelay starts a list at its first ad only when idle
     const first = this.steps[0], end = this.steps.at(-1);
     if (this.steps.length > 1 && Array.isArray(first) && Array.isArray(end)) { end.push(...first); this.wrap = 1; }
   }
 
   start(): void {
-    if (!this.widgets) this.io.setPlaylist(this.entries as Ad[]); // no widget: Cuelay loops the list itself, as ever
-    else if (Array.isArray(this.steps[0])) this.go(0);
-    else this.unplayed(() => this.go(0)); // a new list's widget waits for the ad the player has up
+    if (!this.widgets) { this.run = this.entries as Ad[]; this.io.setPlaylist(this.run); return; } // no widget: Cuelay loops the list itself, as ever
+    const at = nextIndex(this.entries as Ad[], this.last); // as Cuelay carries on in a new list; a widget has no booking, like own videos
+    const step = this.from.filter(f => f <= at).length - 1;
+    this.unplayed(() => this.go(step, at - this.from[step])); // a new list waits for the ad the player has up
   }
 
   /** What the player raised, for the ad at `index` of the list it was last given. */
   onPlay(d: { index?: number; event: string }): void {
-    const run = this.steps[this.i];
-    if (!this.widgets || !Array.isArray(run) || d.index !== run.length - 1) return;
+    const { run } = this;
+    if (d.index === undefined || !run[d.index]) return;
+    if (d.event === 'attempt') this.last = { index: (this.base + d.index) % this.entries.length, booking: run[d.index].booking };
+    if (!this.widgets || !Array.isArray(this.steps[this.i]) || d.index !== run.length - 1) return;
     if (d.event === 'attempt' && !this.ending) {
       this.ending = true;
       this.io.setPlaylist([]);
@@ -68,13 +78,16 @@ export class Sequence {
 
   private next(): void { this.go(this.i + 1 < this.steps.length ? this.i + 1 : this.wrap); }
 
-  private go(i: number): void {
+  /** Step `i`, a run from its ad `skip` on. */
+  private go(i: number, skip = 0): void {
     this.i = i;
     this.ending = false;
     this.io.clearTimer(this.timer);
     const step = this.steps[i];
     if (!step) return; // stopped
-    if (Array.isArray(step)) return this.io.setPlaylist(step);
+    this.base = this.from[i] + skip;
+    if (Array.isArray(step)) { this.run = step.slice(skip); return this.io.setPlaylist(this.run); }
+    this.last = { index: this.base, booking: undefined };
     this.io.hidePlayer(true);
     this.hide = this.io.showWidget(step, () => { this.hide = undefined; this.io.hidePlayer(false); this.next(); });
   }
