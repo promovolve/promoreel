@@ -1,6 +1,6 @@
 import html
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -217,6 +217,29 @@ async def test_an_org_finds_its_own_slot_for_today_but_not_another_orgs(
     assert _cell(today, "2026-12-01")["slot_id"] == str(screen.id)  # only its own, today
     assert not _cell(await found(date(2026, 11, 30)), "2026-11-30")  # never a past day
     assert ">¥0</button>" in today and "own slot" not in today  # the price alone
+
+
+async def test_the_day_table_starts_today_only_with_an_own_slot(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, clock: list[datetime]
+) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        h = await accounts.house(conn)
+        assert h
+        screen = await make_slot(conn, h, "House screen")
+        await site_on(conn, screen)
+    await login(pool, ui_at, await house_hand(pool))
+    await ui_at.post("/account/side", data={"side": "advertiser"})
+
+    async def first(slot: UUID) -> str:
+        page = (await ui_at.get("/book", params={"slot": str(slot), "by": "day"})).text
+        return page.split('name="from" value="', 1)[1][:10]
+
+    assert await first(screen.id) == "2026-12-01"
+    assert await first(m.slot.id) == "2026-12-02"  # another org's: from tomorrow
+    clock[0] = datetime(2026, 12, 1, 23, tzinfo=UTC)  # 8:00 on the 2nd in Tokyo
+    assert await first(screen.id) == "2026-12-02"
+    assert await first(m.slot.id) == "2026-12-03"
 
 
 async def test_an_own_draft_just_says_send(

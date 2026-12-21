@@ -111,13 +111,15 @@ def router() -> APIRouter:
             venue, owner, limit = await limited(request, conn, f)
             asked = cast(Kind, f["by"]) if f.get("by") in KINDS else None
             by: Kind = asked or "month"
-            start, rows = given or ios.first_start(by, now), []
+            rows = []
             order: tuple[Kind, ...] = (asked,) if asked else KINDS_BY_LENGTH
-            for k in order:  # nothing at any length: months, empty
-                first = given or ios.first_start(k, now)
-                if rows := await ios.periods(conn, org, k, first, now, **limit):
-                    by, start = k, first
+            for k in order:
+                start = given or await ios.first_start(conn, org, k, now, **limit)
+                if rows := await ios.periods(conn, org, k, start, now, **limit):
+                    by = k
                     break
+            else:  # nothing at any length: months, empty
+                start = given or await ios.first_start(conn, org, by, now, **limit)
             unsent = await drafts(conn, org)
             kinds = await venues.kind_names(conn, locale_of(request))
             ids = {c.slot.id for row in rows for c in row if c}

@@ -1244,8 +1244,14 @@ def test_starts() -> None:
     assert weeks[0] == date(2026, 12, 21) and len(weeks) == 4
     assert weeks[1] - weeks[0] == timedelta(weeks=1)
     assert starts("day", MON) == [MON + timedelta(days=i) for i in range(7)]
-    assert first_start("month", datetime(2027, 1, 1, 3, tzinfo=UTC)) == FEB
-    assert first_start("day", AT) == date(2026, 12, 2)
+
+
+async def test_first_start_is_after_today_on_anothers_slot(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        b = m.advertiser.id
+        assert await first_start(conn, b, "month", datetime(2027, 1, 1, 3, tzinfo=UTC)) == FEB
+        assert await first_start(conn, b, "day", AT) == date(2026, 12, 2)
 
 
 async def test_periods_lays_out_columns(pool: AsyncConnectionPool) -> None:
@@ -1256,7 +1262,7 @@ async def test_periods_lays_out_columns(pool: AsyncConnectionPool) -> None:
         async def rows(
             kind: Kind = "month", start: date | None = None
         ) -> list[list[Offerable | None]]:
-            first = start or first_start(kind, at)
+            first = start or await first_start(conn, m.advertiser.id, kind, at)
             return await periods(conn, m.advertiser.id, kind, first, at, slot_id=m.slot.id)
 
         assert await rows() == []  # no month price

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg import AsyncConnection
 
-from promoreel import accounts, dayparts, market, payments, sales, settlement, variables
+from promoreel import accounts, dayparts, install, market, payments, sales, settlement, variables
 from promoreel.dayparts import Daypart, DaypartError, Days, Week, running_days
 from promoreel.screens import paired_count
 from promoreel.i18n import TemplateError
@@ -296,9 +296,20 @@ def starts(kind: Kind, start: date) -> list[date]:
     return out
 
 
-def first_start(kind: Kind, at: datetime | None = None) -> date:
-    """The table's window when none is asked: the first period from tomorrow."""
-    return snap(kind, _now(at).date() + timedelta(days=1))
+async def first_start(
+    conn: AsyncConnection, advertiser_id: UUID, kind: Kind, at: datetime | None = None,
+    *, venue_id: UUID | None = None, slot_id: UUID | None = None,
+) -> date:  # fmt: skip
+    """The table's window when none is asked: the first period from tomorrow, or from today
+    where one of the advertiser's own slots sells it."""
+    today = today_in(install.TIMEZONE, _now(at))
+    if snap(kind, today) == today:
+        for o in await find_slots(
+            conn, advertiser_id, today, kind, 1, at, venue_id=venue_id, slot_id=slot_id
+        ):
+            if o.own and not o.daypart.closed:
+                return today
+    return snap(kind, today + timedelta(days=1))
 
 
 async def periods(
