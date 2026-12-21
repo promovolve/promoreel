@@ -260,7 +260,7 @@ async def test_a_one_screen_line_says_1_screen(
     io = await _sent(pool, m)
     await login(pool, ui_at, await _user(pool, "r@example.com"))
     page = (await ui_at.get(f"/inbox/{io}")).text
-    assert "1 screen" in page and "At least 120 plays an hour" in page  # 1 advertiser, 30 s ads
+    assert "1 screen" in page and "At least 60 plays an hour" in page  # and the owner's own
 
 
 async def test_inbox_deadline_is_in_the_slots_time_zone(

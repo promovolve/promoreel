@@ -22,9 +22,9 @@
   <dt>Line</dt><dd>One row of an IO: a slot, kind, period and amount.</dd>
   <dt>Slot</dt><dd>Where ads play: screens at one venue or more, or one place on a web page.</dd>
   <dt>Kind</dt><dd>A band of hours painted on a slot's timetable, with its own advertisers and prices.</dd>
-  <dt>Advertisers</dt><dd>How many advertisers can buy a kind together. Nothing sells until you set it. On a screen each plays at least 3600 ÷ (30 × advertisers) times an hour.</dd>
+  <dt>Advertisers</dt><dd>How many advertisers can buy a kind together. Nothing sells until you set it. On a screen you also set how often yours plays: after every 1, 2, 3 or 4 ads, sold out or not. The form draws the order. Each advertiser plays once a round, at least 3600 ÷ (30 × boxes drawn) times an hour.</dd>
   <dt>Delivered</dt><dd>The share of what was bought that actually aired. At 95% or more the day settles.</dd>
-  <dt>Programme</dt><dd>The playlists of your own videos. They need no booking and play in the share nobody bought.</dd>
+  <dt>Programme</dt><dd>The playlists of your own videos. They need no booking. On a screen they play in their own share and in what nobody bought; on a web page, when nothing is booked.</dd>
 </dl></section>
 
 <section id="inbox"><h2>IOs</h2>
@@ -56,11 +56,11 @@
 <p>A slot has the tabs <kbd>Sell</kbd>, <kbd>Programme</kbd> and <kbd>Settings</kbd> (and <kbd>Screens</kbd> for a screen slot). <kbd>Report</kbd>, above the tabs, opens the slot's report.</p>
 <h3>Sell: kinds and the sales timetable</h3>
 <ol>
-  <li><kbd>+ New kind</kbd> makes a kind: its name, colour, advertisers (1–20) and prices per day, week (Mon–Sun) and month (calendar month). A blank price is not offered. A slot has at most 8 kinds.</li>
+  <li><kbd>+ New kind</kbd> makes a kind: its name, colour, advertisers (up to 16; fewer on a screen if yours plays more often) and prices per day, week (Mon–Sun) and month (calendar month). A blank price is not offered. A slot has at most 8 kinds.</li>
   <li>Pick a kind and drag across the hours (and down across days) to paint it; hours painted <kbd>No sale</kbd> aren't sold.</li>
   <li>Press <kbd>Save</kbd>. Unpainted hours aren't sold: your Programme's playlists play then.</li>
 </ol>
-<p>Changes don't reach days already sold. You can <kbd>Stop selling</kbd> a kind and <kbd>Reopen</kbd> it. A kind with days sold can't be deleted or have fewer advertisers until those days pass.</p>
+<p>Changes don't reach days already sold. You can <kbd>Stop selling</kbd> a kind and <kbd>Reopen</kbd> it. A kind with days sold can't be deleted or have fewer advertisers until those days pass; on a screen, its ads can't be made to play less often either.</p>
 <p><kbd>Copy these kinds and timetable to my other slots</kbd> lists the slots it would change; its button replaces your other slots' kinds and timetable with this one's; slots with sales to come are left alone.</p>
 <p>The table above is the next 30 days: per day, sold (solid), waiting (dashed) and free (grey), with the IOs under it.</p>
 <h3>Screens: pairing a screen</h3>
@@ -74,9 +74,9 @@
 <h3>Programme</h3>
 <p>Under a playlist's <kbd>Add videos</kbd>, add a video you made under Videos and pressed <kbd>Put on screens</kbd> for. It needs no booking and plays straight away.</p>
 <ul>
-  <li>Paint the Programme with which playlist plays when, and <kbd>Save</kbd>. Hours no other playlist is assigned to play the <kbd>Usual playlist</kbd>. In a kind's hours it plays, on a screen, in the share no advertiser bought; on a web page, only when nothing is booked.</li>
+  <li>Paint the Programme with which playlist plays when, and <kbd>Save</kbd>. Hours no other playlist is assigned to play the <kbd>Usual playlist</kbd>. In a kind's hours it plays, on a screen, in your share and in what no advertiser bought; on a web page, only when nothing is booked.</li>
   <li>Playlists belong to their slot: give screens videos made for screens, and a web page videos for the web.</li>
-  <li>Press an hour on the Programme and the preview beside it plays it, saying which playlist plays and how many advertisers have bought; paint not yet saved included. Pressing paints only while a playlist is picked; press it again, or Esc, to drop it.</li>
+  <li>Press an hour on the Programme and the preview beside it plays it, saying which playlist plays and how many advertisers have bought; paint not yet saved included. On a screen, <kbd>What plays, in order</kbd> draws that hour: the ads in grey, yours in black. Pressing paints only while a playlist is picked; press it again, or Esc, to drop it.</li>
   <li>Each item is up to 30 seconds. The playlist plays left first; the arrows, or dragging, change the order.</li>
   <li><kbd>+ New playlist</kbd> makes another one, say for lunch or the evening. Its hours play the <kbd>Usual playlist</kbd> while it has no videos.</li>
   <li><kbd>Add to all my slots</kbd> puts it in your other slots' playlists too.</li>

@@ -50,7 +50,7 @@ async def page(
             row = await cur.fetchone()
             if row and row[1] == "rejected":
                 ctx["rejected"] = row
-    ctx.setdefault("f", {"capacity": "", "timezone": install.TIMEZONE})
+    ctx.setdefault("f", {"capacity": 8, "timezone": install.TIMEZONE})
     return render(
         request, "start.html", status, step=step, paired=setup.paired,
         prefectures=venues.PREFECTURES, **ctx,

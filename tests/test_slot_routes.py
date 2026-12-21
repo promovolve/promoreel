@@ -229,6 +229,53 @@ async def test_an_owner_creates_a_slot(
     assert f"&lt;cuelay-video slot=&#34;{UI}/slot/{sid}&#34;&gt;" in settings.text
 
 
+def loop_of(page: str) -> list[str]:
+    """The first loop drawn, in words."""
+    box = page.split('class="loop"')[1].split("</div>")[0]
+    return re.findall(r"<span[^>]*>([^<]+)</span>", box)
+
+
+async def test_setting_up_a_screen_draws_its_sold_out_loop(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    u = await owner_admin(pool)
+    async with ui(db_url, schema, tmp_path) as http:
+        http.headers["Accept-Language"] = "en"
+        await login(pool, http, u)
+        web = await make_slot(http, placement="page", own_every="1", capacity="12")
+        assert 'class="loop"' not in (await http.get(web)).text  # a web page has no loop
+        where = await make_slot(http)
+        page = (await http.get("/slots")).text
+        ads = [f"Ad {n}" for n in range(1, 9)]
+        assert loop_of(page) == [*ads[:4], "Yours", *ads[4:], "Yours"]  # names no content
+        assert 'name="capacity"' in page and 'value="8"' in page
+        assert "At least every 2 min 30 s" in page and "At least 12 plays an hour" in page
+
+        async def loop(**q: str) -> str:
+            r = await http.get("/slots/loop", params=q)
+            assert r.status_code == 200 and "<html" not in r.text
+            return html.unescape(r.text)
+
+        got = await loop(positions="3", own_every="1")
+        assert loop_of(got) == ["Ad 1", "Yours", "Ad 2", "Yours", "Ad 3", "Yours"]
+        assert 'name="positions"' in got and "At least every 1 min" in got
+        got = await loop(capacity="16", own_every="1")  # more than fit with every ad: the most
+        assert 'value="10"' in got and "At most 10 advertisers" in got
+        assert 'value="16"' in await loop(capacity="16", own_every="1", placement="page")
+        for junk in ({}, {"capacity": ""}, {"capacity": "x"}, {"capacity": "0"},
+                     {"capacity": "9" * 5000}, {"capacity": "8", "own_every": "x"}):  # fmt: skip
+            await loop(**junk)
+        assert 'class="loop"' not in await loop(capacity="")  # held: nothing sells
+
+        r = await http.post(
+            f"{where}/dayparts", data={**RUSH, "positions": "8", "own_every": "2"}
+        )
+        assert r.status_code == 303
+        sell = (await http.get(where)).text
+        assert "At least 10 plays an hour" in sell
+        assert re.search(r'name="own_every" value="2" checked', sell)
+
+
 async def test_bad_terms_keep_the_form(
     pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
 ) -> None:
@@ -316,6 +363,7 @@ async def test_pairing_a_screen_from_the_slot_page(
         assert 'cache: "no-store"' in own and 'id="preview-what"' in own  # what plays, in words
         assert "aria-live" not in own  # moving across a day isn't 24 announcements
         assert "The preview failed to load. Press the hour again." in own
+        assert 'id="loop"' in own and "Repeats every {t}." in own  # the loop, drawn in order
         assert "preview-day" not in own  # an hour on the timetable is the preview's pick
         assert "data-preview" not in (await http.get(where)).text
         # the screen shows a code; typed here with a name, it pairs as that screen
@@ -680,6 +728,10 @@ async def test_the_playlist_is_edited_on_the_slot_page(
         # no Move earlier on the first, no Move later on the last
         assert page.text.count("Move earlier") == 1 and page.text.count("Move later") == 1
         assert "15 s" in page.text and "8 s" in page.text
+        # the drawing names a preview's entries by the playlist's tiles
+        tiles = dict(re.findall(r'data-plays="([^"]+)" data-name="([^"]+)"', page.text))
+        ads = (await http.get(where.replace("/slots/", "/slot/") + "?preview=1")).json()["ads"]
+        assert [tiles[x["item"]] for x in ads] == ["Sale", "Soup"]
         async with pool.connection() as conn:
             from promoreel.playlist import items
 
@@ -801,8 +853,8 @@ async def test_timetable_section(
         page = html.unescape((await http.get(where)).text)
     for name in ("Rush", "Day"):
         assert len(re.findall(f'data-kind="{k[name]}"', page)) == 1 and name in page
-    assert "Sold until" not in page
-    assert "For sale · ¥5,000/day · Up to 2 advertisers · At least 60 plays an hour" in page
+    assert page.count("Sold until") == 1  # what saving fixes, in Rush's own form
+    assert "For sale · ¥5,000/day · Up to 2 advertisers · At least 40 plays an hour" in page
     cells = re.findall(r'<button type="button"[^>]*data-cell="(\d)-(\d+)"', page)
     assert sorted((int(d), int(h)) for d, h in cells) == [
         (d, h) for d in range(7) for h in range(24)
@@ -945,7 +997,7 @@ async def test_op_slots_lists_kinds(
         await rush_slot(pool, http)
         await login(pool, http, op)
         page = (await http.get("/op/slots")).text
-    kind = "Rush · Up to 2 advertisers · At least 60 plays an hour · "
+    kind = "Rush · Up to 2 advertisers · At least 40 plays an hour · "
     kind += '<span class="nowrap">¥5,000/day</span>'
     assert kind in page
 
@@ -1144,7 +1196,7 @@ async def test_a_reel_is_made_painted_and_filled_on_the_own_tab(
         assert own.index('data-kind=""') < own.index(f'data-kind="{lunch.id}"')
         sell = (await http.get(where)).text
         assert 'aria-pressed="true"' not in own and 'aria-pressed="true"' not in sell
-        assert f'data-kind="{lunch.id}" data-count="0"' in own
+        assert f'data-kind="{lunch.id}"' in own
         assert ' class="kind"' not in own  # no stripes: the preview says what a kind's hour holds
         assert "Remove this playlist" in own  # its delete waits behind a disclosure
         assert 'class="unsaved"' in own and 'class="unsaved"' in (await http.get(where)).text

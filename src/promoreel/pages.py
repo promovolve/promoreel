@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from promoreel import accounts, install, ios, money, screens, sessions, slots
+from promoreel import accounts, dayparts, install, ios, money, screens, sessions, slots
 from promoreel.i18n import pick_locale, t
+from promoreel.loop import most_ads
 from promoreel.sessions import Session
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -53,7 +54,7 @@ def cols(*specs: str | Col) -> list[Col]:
 
 
 _globals: dict[str, Any] = templates.env.globals
-_globals.update(cols=cols, Col=Col)
+_globals.update(cols=cols, Col=Col, sold_out=dayparts.sold_out, most_ads=most_ads)
 
 
 class ApiError(Exception):

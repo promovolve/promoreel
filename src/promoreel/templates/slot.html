@@ -50,7 +50,7 @@
 </span>
     </button>
     {% call panel("edit-" ~ d.id, t("Edit {name}").format(name=d.name)) %}
-      <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}">{{ kind_fields(d) }}<button>{{ t("Save") }}</button></form>
+      <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}">{{ kind_fields(d, slot.placement == "screen") }}{% if sold[d.id] and slot.placement == "screen" %}<p class="hint">{{ t("Sold until {day}. Until then, ads can't go back to playing less often once you save.").format(day=sold[d.id]) }}</p>{% endif %}<button>{{ t("Save") }}</button></form>
       <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}/{{ 'reopen' if d.closed else 'close' }}"><button class="plain">{{ t("Reopen") if d.closed else t("Stop selling") }}</button></form>
       <form method="post" action="/slots/{{ slot.id }}/dayparts/{{ d.id }}/remove"><button class="plain">{{ t("Remove") }}</button></form>
     {% endcall %}
@@ -59,7 +59,7 @@
       {{ swatch() }}<span><b>{{ t("No sale") }}</b></span>
     </button>
     {% call panel("new-kind", t("+ New kind"), kf) %}
-      <form method="post" action="/slots/{{ slot.id }}/dayparts">{{ kind_fields(kf or {}) }}<button>{{ t("Add") }}</button></form>
+      <form method="post" action="/slots/{{ slot.id }}/dayparts">{{ kind_fields(kf or {"positions": 8}, slot.placement == "screen") }}<button>{{ t("Add") }}</button></form>
     {% endcall %}
   </div>
   <form method="post" action="/slots/{{ slot.id }}/timetable" class="grid">

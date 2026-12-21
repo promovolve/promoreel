@@ -445,7 +445,8 @@ async def test_embed_of_a_screen_slot_serves_no_ads_but_its_preview_does(
         await add(conn, org.id, slot, await _ad(conn, org, 8, "Own"))
     async with client(db_url, schema, media) as http:
         ads = (await http.get(f"/slot/{slot}?preview=1")).json()["ads"]
-    assert len(ads) == 2 and ads[1]["creative"]["duration"] == 8
+    assert ["booking" in a for a in ads] == [True, False, False]  # 2 to sell and the owner's 1
+    assert ads[1]["creative"]["duration"] == 8
 
 
 async def test_preview_has_widgets_from_the_first_screen(

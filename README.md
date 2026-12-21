@@ -108,6 +108,7 @@ An R2 bucket needs three rules:
 
 - [Connecting an owner's member app](docs/owner-integration.md): coupons, surveys and the till
 - [Payments](docs/payments.md) and [checking them in a Stripe sandbox](docs/stripe-playbook.md)
+- [When ads play](docs/ad-loop.md): the loop a screen plays, and the owner's share of it
 - [Where a QR scan goes](docs/qr-scan-flows.md)
 - [What is kept and removed](docs/data-retention.md) when an organisation leaves
 

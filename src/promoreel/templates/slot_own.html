@@ -23,18 +23,26 @@
       </form>
     {% endcall %}
 {% endset %}
-{#- with one playlist (no palette to name it) the preview carries the usual playlist's name and count -#}
+{#- with one playlist (no palette to name it) the preview carries the usual playlist's name -#}
+{% set drawing %}{% if slot.placement == "screen" %}
+<div id="loop-now" hidden>
+  <h2 id="loop-at"></h2>
+  <div class="loop" id="loop" role="group" aria-labelledby="loop-at"></div>
+  <p class="hint" id="loop-back"></p>
+</div>
+{% endif %}{% endset %}
 {% set preview %}
-  <div class="preview" data-kind="" data-name="{{ usual }}" data-count="{{ reels[0][1] | length }}">
+  <div class="preview" data-kind="" data-name="{{ usual }}">
     <h2 id="preview-at">{{ t("Preview") }}</h2>
     <p id="preview-what"></p>
     <div id="preview-box" class="preview-box"><cuelay-video id="preview" style="display:block; aspect-ratio:16/9; background:#000"></cuelay-video></div>
-    <p class="quiet">{{ t("Booked ads round and round, the playlist in the positions nobody bought.") if slot.placement == "screen" else t("One of the booked ads, or the playlist when nothing is booked.") }}</p>
+    <p class="quiet">{{ t("The booked ads, with your playlist between them.") if slot.placement == "screen" else t("One of the booked ads, or the playlist when nothing is booked.") }}</p>
   </div>
 {% endset %}
 {% if reels | length == 1 %}{#- one playlist: nothing to paint, so no timetable; the preview plays now -#}
 <p>{{ t("The usual playlist plays at every hour. To play something else at some hours, make another playlist.") }}</p>
 {{ new_playlist }}
+{{ drawing }}
 {{ preview }}
 {% else %}
 <h2>{{ t("Playlists by day and hour") }}</h2>
@@ -43,7 +51,7 @@
   <div class="palette">
     {% for r, own in reels %}
     {% set hours = hours_text(rw, r.id if r else none, days, t("All day"), t) %}
-    <button type="button" class="pick" aria-pressed="false" data-kind="{{ r.id if r }}" data-count="{{ own | length }}" data-color="{{ r.color if r }}" data-name="{{ r.name if r else usual }}">
+    <button type="button" class="pick" aria-pressed="false" data-kind="{{ r.id if r }}" data-color="{{ r.color if r }}" data-name="{{ r.name if r else usual }}">
       {{ swatch(r.color if r else none) }}<span><b>{{ r.name if r else usual }}</b><small>{{ t("Plays in every hour no other playlist is assigned to.") if not r else (hours or t("Not painted yet.")) }}</small></span>
     </button>
     {% endfor %}
@@ -55,6 +63,7 @@
   </form>
   {{ preview }}
 </div>
+{{ drawing }}
 {% endif %}
 
 {% for reel, own in reels %}
@@ -70,7 +79,7 @@
     <div class="reel">
       <ol>
         {% for i in own %}{% set to = "/slots/" ~ slot.id ~ "/playlist/" ~ i.id %}
-        <li style="flex-grow: {{ i.seconds | round | int }}" draggable="true">
+        <li style="flex-grow: {{ i.seconds | round | int }}" draggable="true" data-plays="{{ i.widget or i.ad_id }}" data-name="{{ t(widget_names[i.widget]) if i.widget else i.name }}">
           {% if i.widget %}<span class="poster none" aria-hidden="true">{{ "☀" if i.widget == "weather" else "▤" }}</span>{% else %}{{ poster(media_url(i.video) if i.video else "") }}{% endif %}
           {% set label = t(widget_names[i.widget]) if i.widget else i.name %}
           <span class="name">{{ label }}</span> <span class="quiet">{{ t("{s} s").format(s=i.seconds | round | int) }}</span>
@@ -84,7 +93,7 @@
         </li>
         {% endfor %}
       </ol>
-      <p class="back">↺ {{ t("Repeats every {s} s").format(s=own | sum(attribute="seconds") | round | int) }}</p>
+      {% if slot.placement != "screen" %}<p class="back">↺ {{ t("Repeats every {s} s").format(s=own | sum(attribute="seconds") | round | int) }}</p>{% endif %}
     </div>
     {% elif reel and hours %}
     {% call note("advisory") %}{{ t("Nothing in it yet, so the usual playlist plays in its hours.") }}{% endcall %}
@@ -137,7 +146,32 @@
   const days = {{ days | tojson }}, grid = () => document.querySelector(".timetable .grid");
   const T = {{ {"preview": t("Preview"), "at": t("{m}/{d} ({wd}) {h}:00"), "playlist": t("Playlist: {name}"),
     "fallback": t("{name} (no videos yet, so the usual playlist)"), "none": t("{name} (no videos yet)"),
-    "sold": t("Sold: {n} of {p} positions"), "failed": t("The preview failed to load. Press the hour again.")} | tojson }};
+    "sold": t("Sold: {n} of {p} positions"), "failed": t("The preview failed to load. Press the hour again."),
+    "ad": t("Ad {n}"), "empty": t("Empty"), "min": t("{m} min"), "s": t("{s} s"), "every": t("Repeats every {t}."), "next": t("Yours next time round: {names}."),
+    "order": t("What plays, in order"), "skipped": t("Your playlist has nothing to play yet, so only the ads play."), "nothing": t("Your playlist has nothing to play yet."), "sample": t("Your playlist has nothing to play yet, so the screen shows the sample.")} | tojson }};
+  const span = (s) => [s >= 60 && T.min.replace("{m}", Math.floor(s / 60)), s % 60 && T.s.replace("{s}", s % 60)].filter(Boolean).join(" ");
+  // The loop as the screen plays it: `row` says which of `ads` fills each place, null for none.
+  const drawLoop = ({ ads, row, booked }, at) => {
+    const box = document.getElementById("loop");
+    if (!box) return; // a web page has no loop
+    document.getElementById("loop-now").hidden = false;
+    // a preview, which strangers can read, carries no names: they are on the playlists' tiles
+    const known = Object.fromEntries([...document.querySelectorAll("[data-plays]")].map((li) => [li.dataset.plays, li.dataset.name]));
+    const name = (a) => known[a.widget ?? a.item] ?? "";
+    let n = 0;
+    box.replaceChildren(...row.map((i) => {
+      const a = ads[i], ad = a && "booking" in a;
+      return Object.assign(document.createElement("span"), {
+        className: ad ? "" : a ? "own" : "none", textContent: ad ? T.ad.replace("{n}", ++n) : a ? name(a) : T.empty, title: a && !ad ? name(a) : "",
+      });
+    }));
+    const own = (from) => ads.slice(from, from + row.length).filter((a) => !("booking" in a)).map(name);
+    const played = row.filter((i) => i !== null).map((i) => ads[i]), now = own(0), next = own(row.length);
+    const secs = Math.round(played.reduce((t, a) => t + (a.seconds ?? a.creative?.duration ?? 0), 0));
+    document.getElementById("loop-at").textContent = `${T.order} — ${at}`;
+    document.getElementById("loop-back").textContent = played.length < row.length || !row.length ? (booked ? T.skipped : ads.length ? T.sample : T.nothing)
+      : "↺ " + T.every.replace("{t}", span(secs)) + (next.length && next.join() !== now.join() ? " " + T.next.replace("{names}", next.join(", ")) : "");
+  };
   let stop = () => {}; // the hour playing now
   let last = grid()?.querySelector('[data-cell="{{ now_cell[0] }}-{{ now_cell[1] }}"]'), seq = 0;
   const show = async () => {
@@ -176,10 +210,12 @@
     const [, m, d] = body.at.slice(0, 10).split("-");
     const at = T.at.replace("{m}", +m).replace("{d}", +d).replace("{wd}", days[wd]).replace("{h}", h);
     document.getElementById("preview-at").textContent = `${T.preview} — ${at}`;
-    const p = [...document.querySelectorAll(".timetable .pick")].find((x) => x.dataset.kind === painted) ?? document.querySelector(".preview"), name = p.dataset.name;
-    const own = +p.dataset.count ? name : (painted ? T.fallback : T.none).replace("{name}", name);
+    const picks = [...document.querySelectorAll(".timetable .pick")], i = picks.findIndex((x) => x.dataset.kind === painted);
+    const name = (picks[i] ?? document.querySelector(".preview")).dataset.name; // its playlist is drawn below, in the same order
+    const own = document.querySelector(`section[aria-labelledby="reel-${Math.max(i, 0) + 1}"] .reel li`) ? name : (painted ? T.fallback : T.none).replace("{name}", name);
     document.getElementById("preview-what").textContent = T.playlist.replace("{name}", own)
       + (body.positions ? " · " + T.sold.replace("{n}", body.booked).replace("{p}", body.positions) : "");
+    drawLoop(body, at);
   };
   const touch = () => {
     const c = document.activeElement?.closest("[data-cell]");

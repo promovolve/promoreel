@@ -144,7 +144,7 @@ async def test_own_now_plays_every_item_in_order(
 
         shown, skipped = await own_now(conn, slot, media)
         assert len(shown) == 2 and skipped == []
-        assert set(shown[0]) == {"video", "clickThrough", "adParameters", "creative"}
+        assert set(shown[0]) == {"item", "video", "clickThrough", "adParameters", "creative"}
         assert shown[0]["video"] == "http://promoreel.test/media/assets/v.mp4"
         assert [s["creative"]["duration"] for s in shown] == [10, 8]
 
@@ -187,6 +187,26 @@ async def test_add_everywhere_skips_slots_that_have_it(pool: AsyncConnectionPool
         assert await add_everywhere(conn, org.id, ad) == 1
         assert await add_everywhere(conn, org.id, ad) == 0
         assert len(await items(conn, s1)) == len(await items(conn, s2)) == 1
+
+
+async def test_a_full_playlist_takes_no_more(
+    pool: AsyncConnectionPool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("promoreel.playlist.ITEMS_MAX", 2)
+    org = await _org(pool, "a@example.com")
+    async with pool.connection() as conn:
+        slot = await _slot(conn, org)
+        await conn.execute("update slots set placement = 'screen' where id = %s", (slot,))
+        a, b, c = await _ad(conn, org), await _ad(conn, org), await _ad(conn, org)
+        await add(conn, org.id, slot, a)
+        await add(conn, org.id, slot, b)
+        assert (await add(conn, org.id, slot, a)).position == 1  # there already: no refusal
+        with pytest.raises(PlaylistError, match="holds at most 60 items"):
+            await add(conn, org.id, slot, c)
+        with pytest.raises(PlaylistError, match="holds at most 60 items"):
+            await add_widget(conn, org.id, slot, "weather")
+        assert await add_everywhere(conn, org.id, c) == 0  # a full one is passed over
+        assert [i.ad_id for i in await items(conn, slot)] == [a, b]
 
 
 async def test_changes_notify(pool: AsyncConnectionPool, db_url: str) -> None:

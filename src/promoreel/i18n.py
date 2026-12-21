@@ -731,7 +731,7 @@ JA: dict[str, str] = {
     "made {m}/{d}": "{m}/{d} 作成",
     "Undo": "元に戻す",
     "Remove this playlist": "このプレイリストを削除",
-    "{s} s": "{s} 秒",
+    "{s} s": "{s}秒",
     "{m}/{d} ({wd}) {h}:00": "{m}/{d}（{wd}）{h}:00",
     "Playlist: {name}": "プレイリスト：{name}",
     "{name} (no videos yet, so the usual playlist)": (
@@ -753,6 +753,7 @@ JA: dict[str, str] = {
     ),
     "A reel needs a name.": "名前を入れてください。",
     "A reel by that name already exists.": "その名前のプレイリストはすでにあります。",
+    "A playlist holds at most 60 items.": "プレイリストに入れられるのは60件までです。",
     "A slot has at most 8 reels.": "プレイリストは1つの配信面に8つまでです。",
     "No such reel.": "そのプレイリストはありません。",
     "Remove {name}? Its hours go back to the usual playlist.": (
@@ -761,8 +762,8 @@ JA: dict[str, str] = {
     "Plays {hours}, left first.": "{hours}に、左から順に流れます。",
     "Not painted yet.": "まだ塗っていません。",
     "Preview": "プレビュー",
-    "Booked ads round and round, the playlist in the positions nobody bought.": (
-        "予約された広告と、売れていない分のプレイリストを繰り返し再生します。"
+    "The booked ads, with your playlist between them.": (
+        "予約された広告の間に、プレイリストが流れます。"
     ),
     "One of the booked ads, or the playlist when nothing is booked.": (
         "予約された広告のどれか、予約がなければプレイリストを表示します。"
@@ -786,7 +787,40 @@ JA: dict[str, str] = {
     "This slot was not approved.": "この配信面は承認されていません。",
     "A slot needs a name.": "配信面には名前が必要です。",
     "Not a timezone.": "タイムゾーンが正しくありません。",
-    "Advertisers are 1 to 20.": "広告主の数は1〜20です。",
+    "Advertisers are 1 to {n}.": "広告主の数は1〜{n}です。",
+    "One advertiser fewer": "広告主を1減らす",
+    "One advertiser more": "広告主を1増やす",
+    "Yours after every": "あなたの番組を流す間隔",
+    "1 ad": "広告1本ごと",
+    "{n} ads": "広告{n}本ごと",
+    "At most {n} advertisers with yours this often.": "この間隔では、広告主の数は最大{n}です。",
+    "The loop, sold out": "すべて売れたときの流れ",
+    "Yours": "番組",
+    "Ad {n}": "広告{n}",
+    "Sold out, it repeats every {t}. Places nobody buys are yours too.": (
+        "すべて売れると{t}ごとに繰り返します。売れていない分にも、あなたの番組が流れます。"
+    ),
+    "Your content": "あなたの番組",
+    "Each advertiser": "1広告主あたり",
+    "At least every {t}": "少なくとも{t}ごと",
+    "{p}% of the time when sold out": "すべて売れたときも全体の{p}%",
+    "{m} min": "{m}分",
+    "What plays, in order": "流れる順番",
+    "Empty": "空き",
+    "Repeats every {t}.": "{t}ごとに繰り返し。",
+    "Yours next time round: {names}.": "次の回のあなたの番組: {names}。",
+    "Your playlist has nothing to play yet, so only the ads play.": (
+        "プレイリストに流せるものがまだないため、広告だけが流れます。"
+    ),
+    "Your playlist has nothing to play yet.": "プレイリストに流せるものがまだありません。",
+    "Your playlist has nothing to play yet, so the screen shows the sample.": (
+        "プレイリストに流せるものがまだないため、画面にはサンプルが流れます。"
+    ),
+    "Sold until {day}. Until then, ads can't go back to playing less often once you save.": (
+        "{day}まで販売済みです。それまでは、保存したあとで広告の再生回数を減らすことはできません。"
+    ),
+    "How the screen is shared": "画面の分け方",
+    "Yours plays after every 1 to 4 ads.": "あなたの番組は広告1〜4本ごとに流れます。",
     "Set at least one price.": "料金を1つ以上設定してください。",
     "Choose Screen or Web page.": "「画面」か「Webページ」を選んでください。",
     "Web page": "Webページ",
@@ -1037,6 +1071,9 @@ JA: dict[str, str] = {
     "A slot needs at least one kind.": "配信面には時間帯が1つ以上必要です。",
     "{name} is sold until {day}: it can't be removed.": (
         "{name} は {day} まで販売済みのため、削除できません。"
+    ),
+    "{name} is sold until {day}: its ads can't play less often.": (
+        "{name} は {day} まで販売済みのため、広告が流れる回数を減らせません。"
     ),
     "{name} is sold until {day}: its advertisers can't go down.": (
         "{name} は {day} まで販売済みのため、広告主の数を減らせません。"

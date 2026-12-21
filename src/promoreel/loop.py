@@ -3,6 +3,18 @@
 from math import ceil, lcm
 from typing import Any
 
+LOOP_MAX = 20  # places
+
+
+def loop_length(ads: int, every: int) -> int:
+    """The places of a loop sold to `ads` advertisers, the owner's own after every `every` ads."""
+    return ads + ceil(ads / every)
+
+
+def most_ads(every: int) -> int:
+    """The most advertisers whose loop stays within LOOP_MAX."""
+    return max(a for a in range(1, LOOP_MAX) if loop_length(a, every) <= LOOP_MAX)
+
 
 def build_loop(
     booked: list[dict[str, Any]], own: list[dict[str, Any]], positions: int, cap: int = 300
@@ -27,3 +39,13 @@ def build_loop(
             )
         out += row
     return out[: cap - cap % size]  # end on a whole loop
+
+
+def places(booked: int, own: int, length: int) -> list[int | None]:
+    """What fills each place of the first loop, for a drawing: its index in build_loop's list, or
+    None where the owner's content would play and there is none."""
+    if not booked:
+        return list(range(own)) or [None] * length
+    if own:
+        return list(range(max(length, booked)))
+    return [e["i"] for e in build_loop([{"i": i} for i in range(booked)], [{"i": None}], length)]

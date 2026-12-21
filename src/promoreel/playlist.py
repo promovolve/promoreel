@@ -27,6 +27,11 @@ class PlaylistError(TemplateError):
     pass
 
 
+# A playlist's most items: sold out, a loop list of 300 (loop.py) still gets through them all.
+ITEMS_MAX = 60
+FULL = "A playlist holds at most 60 items."
+
+
 @dataclass(frozen=True)
 class Item:
     id: UUID
@@ -219,13 +224,16 @@ async def add(
     await _check_ad(conn, org_id, ad_id)
     await conn.execute(
         """insert into playlist (slot_id, reel_id, ad_id, position)
-           values (%(s)s, %(r)s, %(a)s, (select coalesce(max(position), 0) + 1 from playlist
-                   where slot_id = %(s)s and reel_id is not distinct from %(r)s))
+           select %(s)s, %(r)s, %(a)s, coalesce(max(position), 0) + 1 from playlist
+           where slot_id = %(s)s and reel_id is not distinct from %(r)s having count(*) < %(m)s
            on conflict do nothing""",
-        {"s": slot_id, "r": reel_id, "a": ad_id},
+        {"s": slot_id, "r": reel_id, "a": ad_id, "m": ITEMS_MAX},
     )
+    got = next((i for i in await items(conn, slot_id, reel_id) if i.ad_id == ad_id), None)
+    if got is None:
+        raise PlaylistError(FULL)
     await notify_slot(conn, slot_id)
-    return next(i for i in await items(conn, slot_id, reel_id) if i.ad_id == ad_id)
+    return got
 
 
 async def add_widget(
@@ -241,24 +249,28 @@ async def add_widget(
     await _check_reel(conn, slot_id, reel_id)
     await conn.execute(
         """insert into playlist (slot_id, reel_id, widget, position)
-           values (%(s)s, %(r)s, %(w)s, (select coalesce(max(position), 0) + 1 from playlist
-                   where slot_id = %(s)s and reel_id is not distinct from %(r)s))
+           select %(s)s, %(r)s, %(w)s, coalesce(max(position), 0) + 1 from playlist
+           where slot_id = %(s)s and reel_id is not distinct from %(r)s having count(*) < %(m)s
            on conflict do nothing""",
-        {"s": slot_id, "r": reel_id, "w": widget},
+        {"s": slot_id, "r": reel_id, "w": widget, "m": ITEMS_MAX},
     )
+    got = next((i for i in await items(conn, slot_id, reel_id) if i.widget == widget), None)
+    if got is None:
+        raise PlaylistError(FULL)
     await notify_slot(conn, slot_id)
-    return next(i for i in await items(conn, slot_id, reel_id) if i.widget == widget)
+    return got
 
 
 async def add_everywhere(conn: AsyncConnection, org_id: UUID, ad_id: UUID) -> int:
     """Adds the ad to the default reel of every slot of the org whose default reel doesn't have
-    it; how many it was added to."""
+    it and has room; how many it was added to."""
     await _check_ad(conn, org_id, ad_id)
     cur = await conn.execute(
         """select id from slots where org_id = %s and not exists
            (select 1 from playlist where slot_id = slots.id and ad_id = %s and reel_id is null)
+           and (select count(*) from playlist where slot_id = slots.id and reel_id is null) < %s
            order by created_at""",
-        (org_id, ad_id),
+        (org_id, ad_id, ITEMS_MAX),
     )
     slots = [r[0] for r in await cur.fetchall()]
     for s in slots:
@@ -343,6 +355,7 @@ def _entry(
 ) -> dict[str, Any]:  # fmt: skip
     """An ad's current version as a /screen/state entry."""
     return {
+        "item": str(ad),  # which of the owner's it is: the Programme names it by this
         "video": media.url(video) if media else video,
         "clickThrough": click,
         "adParameters": _board_vars(params, creative, values.get(ad, {})),

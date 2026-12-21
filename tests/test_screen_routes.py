@@ -396,7 +396,31 @@ async def test_state_fills_unsold_positions_with_own_content(
         cr = await ingest(conn, Media(tmp_path / "media", ORIGIN), overlay, tag)
         await book(conn, slot, cr.sha256, DAY, DAY)
     ads = (await _state(pool, db_url, schema, tmp_path, slot))["ads"]
-    assert ["booking" in a for a in ads] == [True, False, False]
+    assert ["booking" in a for a in ads] == [True, False, False, False]  # 3 to sell, the owner's 1
+
+
+async def test_a_sold_out_loop_still_plays_the_owner(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    slot, org = await _own_slot(pool, 2, 1)
+    async with pool.connection() as conn:
+        await conn.execute("update dayparts set own_every = 1 where slot_id = %s", (slot,))
+        overlay, tag = make_export(tmp_path / "export", creative())
+        cr = await ingest(conn, Media(tmp_path / "media", ORIGIN), overlay, tag)
+        for _ in range(2):
+            await book(conn, slot, cr.sha256, DAY, DAY)
+    q = f"/slot/{slot}?preview=1"
+    ads = (await _state(pool, db_url, schema, tmp_path, slot))["ads"]
+    async with asgi(app_for(db_url, schema, tmp_path)) as http:
+        body = (await http.get(q)).json()
+        assert (body["booked"], body["positions"], body["row"]) == (2, 2, [0, 1, 2, 3])
+        async with pool.connection() as conn:
+            await conn.execute("delete from playlist where slot_id = %s", (slot,))
+        bare = (await http.get(q)).json()
+    for got in (ads, body["ads"]):
+        assert ["booking" in a for a in got] == [True, False, True, False]
+    assert "Own 0" not in json.dumps(body)  # strangers read a preview: no names of the owner's
+    assert len(bare["ads"]) == 2 and bare["row"] == [0, None, 1, None]  # only the ads play
 
 
 async def test_a_page_slot_with_nothing_booked_plays_own_content(
@@ -435,7 +459,7 @@ async def test_state_plays_the_kind_in_force(
         await _book_creative(conn, tmp_path, slot, "rush", kinds["Rush"])
         await _book_creative(conn, tmp_path, slot, "day", kinds["Day"])
     ads = (await _state(pool, db_url, schema, tmp_path, slot))["ads"]
-    assert ["booking" in a for a in ads] == [True, False]
+    assert ["booking" in a for a in ads] == [True, False, False]
 
 
 async def test_state_without_a_kind_plays_own_content_only(
@@ -472,7 +496,7 @@ async def test_kind_in_force_uses_the_slot_timezone(
         kinds = await paint(conn, slot, {(4, 15): "Rush"})  # 03:00 UTC is Friday 15:00 at -12
         await _book_creative(conn, tmp_path, slot, "rush", kinds["Rush"], date(2026, 11, 20))
     ads = (await _state(pool, db_url, schema, tmp_path, slot))["ads"]
-    assert ["booking" in a for a in ads] == [True, False]
+    assert ["booking" in a for a in ads] == [True, False, False]
 
 
 async def test_playback_reads_the_local_dates_hours(
@@ -487,7 +511,7 @@ async def test_playback_reads_the_local_dates_hours(
     app = create_app(db_url, Media(tmp_path / "media", ORIGIN), schema=schema, now=lambda: late)
     async with asgi(app) as http:
         r = await http.get("/screen/state", headers=await paired(http, pool, slot))
-    assert ["booking" in a for a in r.json()["ads"]] == [True, False]
+    assert ["booking" in a for a in r.json()["ads"]] == [True, False, False]
 
 
 async def _booking(pool: AsyncConnectionPool, slot: UUID) -> UUID:
@@ -698,7 +722,7 @@ async def test_a_sold_date_plays_the_painted_reel_in_its_unsold_positions(
     async with asgi(app) as http:
         r = await http.get("/screen/state", headers=await paired(http, pool, slot))
     ads = r.json()["ads"]
-    assert "booking" in ads[0] and [a["creative"]["duration"] for a in ads[1:]] == [5]
+    assert "booking" in ads[0] and [a["creative"]["duration"] for a in ads[1:]] == [5, 5]
 
 
 async def test_a_page_slot_plays_the_reel_in_force(
@@ -911,6 +935,8 @@ async def test_an_empty_screen_plays_the_sample(
         auth = await paired(http, pool, slot)
         r = await http.get("/screen/state", headers=auth)
         assert r.status_code == 200 and r.json()["ads"] == want
+        seen = (await http.get(f"/slot/{slot}?preview=1")).json()  # the preview shows it too
+        assert seen["ads"] == want and seen["booked"] == 0 and set(seen["row"]) <= {None}
         async with pool.connection() as conn:
             await add(conn, house.id, slot, mine)
         r = await http.get("/screen/state", headers=auth)

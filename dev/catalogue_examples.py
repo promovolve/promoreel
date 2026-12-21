@@ -203,6 +203,11 @@ EXAMPLES = [
     Example("strip", "month", _WD + "{{ c.strip(o, wd) }}", {"o": _offer(28, [9, 10])}),
     Example("strip", "full", _WD + "{{ c.strip(o, wd) }}", {"o": _offer(7, list(range(7)))}),
     Example("strip", "long", _WD + "{{ c.strip(o, wd) }}", {"o": _offer(70, [9, 10])}),
+    Example("loop", "picker", '{{ c.picker("positions", 8, 4) }}'),
+    Example("loop", "capped", '{{ c.picker("positions", 10, 1, "At most 10.") }}'),
+    Example("loop", "held", '{{ c.picker("positions", none, 4) }}'),
+    Example("loop", "span", "{{ c.span(150) }}"),
+    Example("loop", "step", '{{ c.step("Up", "One advertiser more") }}'),
     Example("remove", "delete", '{{ c.remove("/x/delete", "Delete", "Delete it? It can\'t be undone.") }}'),
     Example(
         "panel",

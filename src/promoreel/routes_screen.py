@@ -235,7 +235,7 @@ def router(
             )
             for reason in skipped:
                 log.info("screen %s: own item skipped: %s", screen.id, reason)
-            ads = build_loop(booked, own, now_dp.positions or 0 if now_dp else 0)
+            ads = build_loop(booked, own, now_dp.loop if now_dp else 0)
             if not ads:  # nothing booked or in the reel: the operator's sample
                 ads = await sample_now(conn, media)
             # each booked entry as this screen shows it, made once though the loop repeats it

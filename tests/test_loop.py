@@ -1,6 +1,7 @@
 from typing import Any
 
-from promoreel.loop import build_loop
+from promoreel.loop import LOOP_MAX, build_loop, loop_length, most_ads, places
+from promoreel.playlist import ITEMS_MAX
 
 B, o = {"booking": "b"}, [{"n": i} for i in range(1, 13)]
 
@@ -64,3 +65,35 @@ def test_only_the_loops_that_fit_are_built() -> None:
     loop = build_loop([r, s], [], 2, cap=20)
     assert [e["n"] for e in loop[:4]] == ["a", "h", "b", "i"] and len(loop) == 20
     assert Counted.reads == 20  # ten loops' worth, not 77
+
+
+def test_the_owners_share_of_a_loop() -> None:
+    assert [most_ads(k) for k in (1, 2, 3, 4)] == [10, 13, 15, 16]
+    assert [loop_length(8, k) for k in (4, 2, 1)] == [10, 12, 16] and loop_length(16, 4) == 20
+
+
+def test_sold_out_never_plays_more_ads_in_a_row_than_the_owner_chose() -> None:
+    for k in (1, 2, 3, 4):
+        for a in range(1, most_ads(k) + 1):
+            n = loop_length(a, k)
+            loop = build_loop([B] * a, o[:1], n)
+            assert n <= LOOP_MAX and len(loop) == n and loop.count(B) == a
+            row = "".join("a" if e is B else " " for e in loop * 2)  # going round included
+            assert max(map(len, row.split())) <= k, (a, k)
+
+
+def test_a_full_playlist_all_plays_however_much_is_sold() -> None:
+    own = [{"n": i} for i in range(ITEMS_MAX)]
+    for k in (1, 2, 3, 4):
+        for a in range(1, most_ads(k) + 1):
+            for sold in range(1, a + 1):
+                loop = build_loop([B] * sold, own, loop_length(a, k))
+                assert len({e["n"] for e in loop if e is not B}) == ITEMS_MAX, (k, a, sold)
+
+
+def test_places_say_what_fills_the_first_loop() -> None:
+    assert places(2, 3, 5) == [0, 1, 2, 3, 4]  # the list's own first loop
+    assert places(2, 0, 5) == [0, None, 1, None, None]  # an empty playlist: where it would play
+    assert places(0, 3, 5) == [0, 1, 2]  # nothing booked: the playlist alone
+    assert places(0, 0, 3) == [None] * 3 and places(0, 0, 0) == []
+    assert places(4, 0, 3) == places(4, 2, 3) == [0, 1, 2, 3]  # over-booked: every ad

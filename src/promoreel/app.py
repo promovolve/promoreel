@@ -59,8 +59,8 @@ from promoreel.bookings import ads_today
 from promoreel.db import migrate, open_pool
 from promoreel.media import Media
 from promoreel.r2 import r2_from_env
-from promoreel.loop import build_loop
-from promoreel.playlist import own_filled, reel_day, reel_week
+from promoreel.loop import build_loop, places
+from promoreel.playlist import own_filled, reel_day, reel_week, sample_now
 from promoreel.pages import ApiError, PageError, api_error, not_found, page_error
 from promoreel.pairing import Pairings
 from promoreel.passkeys import Ceremonies, WebAuthn, real_webauthn
@@ -377,8 +377,12 @@ def create_app(
                 )
                 return got
 
+            row: list[int | None] = []
             if s.placement == "screen":  # a preview: the screen's loop, own in the free positions
-                ads = build_loop(ads, await own(), now_dp.positions or 0 if now_dp else 0)
+                got, length = await own(), now_dp.loop if now_dp else 0
+                ads = build_loop(ads, got, length)
+                row = places(booked, min(len(got), len(ads)), length)
+                ads = ads or await sample_now(conn, media)  # as a screen does
             elif not ads:  # nothing booked in this kind: the owner's own content
                 ads = await own()
             else:  # a page plays the first of a day's set; turns are a screen's
@@ -388,7 +392,7 @@ def create_app(
             positions = now_dp.positions or 0 if now_dp else 0  # the preview says it in words
             return JSONResponse(
                 {"slot": str(s.id), "ads": ads, "at": local.isoformat(), "booked": booked,
-                 "positions": positions}
+                 "positions": positions, "row": row}
             )  # fmt: skip
         return public(s, {"slot": str(s.id), "ads": ads})
 

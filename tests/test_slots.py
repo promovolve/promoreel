@@ -86,9 +86,11 @@ def test_parse_terms() -> None:
     assert parse_terms({**f, "price_day": "１，２００"}).price_day == 1200
     for bad, msg in (
         ({"price_day": "", "price_month": ""}, "Set at least one price."),
-        ({"capacity": "0"}, "Advertisers are 1 to 20."),
-        ({"capacity": "21"}, "Advertisers are 1 to 20."),
-        ({"capacity": "x"}, "Advertisers are 1 to 20."),
+        ({"capacity": "0"}, "Advertisers are 1 to 16."),
+        ({"capacity": "17"}, "Advertisers are 1 to 16."),
+        ({"capacity": "11", "own_every": "1"}, "Advertisers are 1 to 10."),
+        ({"own_every": "x"}, "Yours plays after every 1 to 4 ads."),
+        ({"capacity": "x"}, "Advertisers are 1 to 16."),
         ({"timezone": "Mars/Base"}, "Not a timezone."),
         ({"name": " "}, "A slot needs a name."),
         ({"price_day": "abc"}, BAD_AMOUNT),

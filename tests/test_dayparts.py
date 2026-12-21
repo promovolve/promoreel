@@ -146,7 +146,9 @@ def test_parse() -> None:
     for bad, msg in (
         ({"name": ""}, "A kind needs a name."),
         ({"color": "red"}, "Not a colour."),
-        ({"positions": "21"}, "Advertisers are 1 to 20."),
+        ({"positions": "17"}, "Advertisers are 1 to 16."),
+        ({"positions": "11", "own_every": "1"}, "Advertisers are 1 to 10."),
+        ({"own_every": "5"}, "Yours plays after every 1 to 4 ads."),
         ({"price_day": ""}, "Set at least one price."),
     ):
         with pytest.raises(DaypartError, match=re.escape(msg)):
@@ -154,7 +156,7 @@ def test_parse() -> None:
 
 
 RUSH = dayparts.Terms("Rush", "#f2994a", 2, 5000, None, None)
-DAY = dayparts.Terms("Day", "#56ccf2", 6, 1500, None, None)
+DAY = dayparts.Terms("Day", "#56ccf2", 6, 1500, None, None, 2)
 
 
 def _today() -> date:
@@ -332,8 +334,40 @@ async def test_close_and_reopen(pool: AsyncConnectionPool) -> None:
 
 
 def test_least_plays() -> None:
-    """Every place sold, every ad 30 s: 3600 ÷ (30 s × advertisers)."""
+    """Every place sold, every item 30 s: 3600 ÷ (30 s × the loop's places)."""
     assert [dayparts.least_plays(n) for n in (1, 2, 3, 20)] == [120, 60, 40, 6]
+
+
+async def test_the_owners_places_count_in_the_plays_promised(pool: AsyncConnectionPool) -> None:
+    m = await _market(pool)
+    org, slot = m.owner.id, m.slot.id
+    async with pool.connection() as conn:
+        eight = replace(RUSH, positions=8)
+        rush = await dayparts.create(conn, org, slot, eight)
+        assert (rush.own_every, rush.loop, rush.least_plays) == (4, 10, 12)
+        rush = await dayparts.edit(conn, org, rush.id, replace(eight, own_every=1))
+        assert (rush.own_every, rush.loop, rush.least_plays) == (1, 16, 7)
+
+
+async def test_a_sold_screen_kinds_loop_cant_get_longer(pool: AsyncConnectionPool) -> None:
+    m = await _market(pool)
+    org, slot = m.owner.id, m.slot.id
+    async with pool.connection() as conn:
+        await conn.execute("update slots set placement = 'screen' where id = %s", (slot,))
+        eight = replace(RUSH, positions=8, own_every=2)
+        rush = await dayparts.create(conn, org, slot, eight)
+        today = _today()
+        await bookings.book(
+            conn, slot, await _sha(conn, m.version), today, today, daypart_id=rush.id
+        )
+        for longer in (replace(eight, positions=9), replace(eight, own_every=1)):
+            with pytest.raises(DaypartError, match="Rush is sold until .*: its ads can't"):
+                await dayparts.edit(conn, org, rush.id, longer)
+        assert (await dayparts.edit(conn, org, rush.id, replace(eight, own_every=4))).loop == 10
+        # a web page promises no plays
+        await conn.execute("update slots set placement = 'page' where id = %s", (slot,))
+        up = await dayparts.edit(conn, org, rush.id, replace(eight, positions=9))
+        assert up.positions == 9
 
 
 async def test_a_held_kind_sells_once_its_advertisers_are_set(pool: AsyncConnectionPool) -> None:
@@ -367,7 +401,7 @@ async def test_a_held_kind_sells_once_its_advertisers_are_set(pool: AsyncConnect
 
 async def _kinds(conn: AsyncConnection, slot: UUID) -> list[tuple[object, ...]]:
     return [
-        (d.name, d.color, d.positions, d.price_day, d.price_week, d.price_month)
+        (d.name, d.color, d.positions, d.price_day, d.price_week, d.price_month, d.own_every)
         for d in await live(conn, slot)
     ]
 

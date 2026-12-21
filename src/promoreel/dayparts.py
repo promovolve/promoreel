@@ -12,6 +12,7 @@ from psycopg import AsyncConnection
 
 from promoreel import bookings
 from promoreel.i18n import TemplateError
+from promoreel.loop import build_loop, loop_length
 from promoreel.money import parse_amount
 from promoreel.slots import parse_advertisers
 from promoreel.slots import _COLS as _SLOT_COLS  # pyright: ignore[reportPrivateUsage]
@@ -22,12 +23,41 @@ class DaypartError(TemplateError):
     """User-facing: an English template and its values (see TemplateError)."""
 
 
-AD_SECONDS = 30  # an ad's longest (ads.freeze refuses more): what the least plays rest on
+AD_SECONDS = 30  # a place's longest (ads.freeze refuses more): what the least plays rest on
 
 
-def least_plays(advertisers: int) -> int:
-    """Plays an hour each advertiser gets at the least: every place sold, every ad its longest."""
-    return 3600 // (AD_SECONDS * advertisers)
+def least_plays(loop: int) -> int:
+    """Plays an hour each ad gets at the least, once a loop of so many places: every place filled,
+    everything its longest."""
+    return 3600 // (AD_SECONDS * loop)
+
+
+@dataclass(frozen=True)
+class SoldOut:
+    """A screen's loop with every advertiser in it, as an owner setting it up sees it."""
+
+    ads: int
+    row: list[bool]  # each place in order: whether it is the owner's
+    seconds: int  # the whole loop, at the longest
+    gap: int  # seconds from one of the owner's to the next, at the longest
+    share: int  # percent of the places that are the owner's
+    least: int  # plays an hour of each ad
+
+
+def sold_out(positions: object, every: int) -> SoldOut | None:
+    """None while the advertisers are blank or not a number that fits."""
+    try:
+        ads, _ = parse_advertisers(str(positions or ""), str(every))
+    except TemplateError:
+        return None
+    if not ads:
+        return None
+    n = loop_length(ads, every)
+    row = [e["own"] for e in build_loop([{"own": False}] * ads, [{"own": True}], n)]
+    at = [i for i, own in enumerate(row) if own]
+    gap = max((b - a - 1) % n + 1 for a, b in zip(at, at[1:] + at[:1], strict=True))
+    share = round(100 * len(at) / n)
+    return SoldOut(ads, row, n * AD_SECONDS, gap * AD_SECONDS, share, least_plays(n))
 
 
 @dataclass(frozen=True)
@@ -41,10 +71,16 @@ class Daypart:
     price_week: int | None
     price_month: int | None
     closed: bool
+    own_every: int = 4  # on a screen, the owner's content after every this many ads
+
+    @property
+    def loop(self) -> int:
+        """The places of its loop, the owner's own among them; 0 while held."""
+        return loop_length(self.positions or 0, self.own_every)
 
     @property
     def least_plays(self) -> int | None:
-        return None if self.positions is None else least_plays(self.positions)
+        return least_plays(self.loop) if self.positions else None
 
 
 @dataclass(frozen=True)
@@ -57,9 +93,12 @@ class Terms:
     price_day: int | None
     price_week: int | None
     price_month: int | None
+    own_every: int = 4
 
 
-_COLS = "id, slot_id, name, color, positions, price_day, price_week, price_month, closed"
+_COLS = (
+    "id, slot_id, name, color, positions, price_day, price_week, price_month, closed, own_every"
+)
 
 Week = dict[tuple[int, int], UUID]
 """(weekday 0 = Monday, hour) -> daypart id; a missing cell plays own content."""
@@ -201,15 +240,17 @@ def parse(fields: dict[str, str]) -> Terms:
     if not COLOR.fullmatch(color):
         raise DaypartError("Not a colour.")
     try:
-        pos = parse_advertisers(fields.get("positions", ""))
+        pos, every = parse_advertisers(fields.get("positions", ""), fields.get("own_every", "4"))
         prices = [
             parse_amount(fields.get(k, "")) for k in ("price_day", "price_week", "price_month")
         ]
+    except TemplateError as e:
+        raise DaypartError(e.template, **e.params) from None
     except ValueError as e:
         raise DaypartError(str(e)) from None
     if all(p is None for p in prices):
         raise DaypartError(NEED_PRICE)
-    return Terms(name, color, pos, *prices)
+    return Terms(name, color, pos, *prices, own_every=every)
 
 
 def parse_week(fields: dict[str, str]) -> Week:
@@ -340,7 +381,7 @@ async def create(conn: AsyncConnection, org_id: UUID, slot_id: UUID, terms: Term
     _unique(dps, terms.name)
     cur = await conn.execute(
         "insert into dayparts (slot_id, name, color, positions, price_day, price_week,"
-        f" price_month) values (%s, %s, %s, %s, %s, %s, %s) returning {_COLS}",
+        f" price_month, own_every) values (%s, %s, %s, %s, %s, %s, %s, %s) returning {_COLS}",
         (slot_id, *astuple(terms)),
     )
     row = await cur.fetchone()
@@ -352,13 +393,22 @@ async def edit(conn: AsyncConnection, org_id: UUID, daypart_id: UUID, terms: Ter
     dp, today = await _locked(conn, org_id, daypart_id)
     _unique(await live(conn, dp.slot_id), terms.name, dp.id)
     fewer = (terms.positions or 0) < (dp.positions or 0)  # blank, held, is fewer too
-    if fewer and (until := await sold_until(conn, dp.id, today)):
-        raise DaypartError(
-            "{name} is sold until {day}: its advertisers can't go down.", name=dp.name, day=until
-        )
+    longer = loop_length(terms.positions or 0, terms.own_every) > dp.loop
+    if (fewer or longer) and (until := await sold_until(conn, dp.id, today)):
+        if fewer:
+            raise DaypartError(
+                "{name} is sold until {day}: its advertisers can't go down.",
+                name=dp.name, day=until,
+            )  # fmt: skip
+        cur = await conn.execute("select placement from slots where id = %s", (dp.slot_id,))
+        if await cur.fetchone() == ("screen",):  # a page promises no plays
+            raise DaypartError(
+                "{name} is sold until {day}: its ads can't play less often.",
+                name=dp.name, day=until,
+            )  # fmt: skip
     cur = await conn.execute(
         "update dayparts set name = %s, color = %s, positions = %s, price_day = %s,"
-        f" price_week = %s, price_month = %s where id = %s returning {_COLS}",
+        f" price_week = %s, price_month = %s, own_every = %s where id = %s returning {_COLS}",
         (*astuple(terms), dp.id),
     )
     row = await cur.fetchone()
@@ -438,8 +488,8 @@ async def copy_to_all(conn: AsyncConnection, org_id: UUID, slot_id: UUID) -> tup
         for d in src:
             cur = await conn.execute(
                 "insert into dayparts (slot_id, name, color, positions, price_day, price_week,"
-                " price_month) select %s, name, color, positions, price_day, price_week,"
-                " price_month from dayparts where id = %s returning id",
+                " price_month, own_every) select %s, name, color, positions, price_day,"
+                " price_week, price_month, own_every from dayparts where id = %s returning id",
                 (target, d.id),
             )
             row = await cur.fetchone()

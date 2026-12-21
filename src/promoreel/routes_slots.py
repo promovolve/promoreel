@@ -30,6 +30,7 @@ from promoreel import (
 )
 from promoreel.addresses import client_address
 from promoreel.i18n import t
+from promoreel.loop import most_ads
 from promoreel.pages import (
     form,
     local,
@@ -90,6 +91,7 @@ def router() -> APIRouter:
                 kinds = await dayparts.live(conn, slot.id)
                 ctx |= dict(
                     dayparts=kinds, byid={d.id: d for d in kinds}, today=today, now=now,
+                    sold={d.id: await dayparts.sold_until(conn, d.id, today) for d in kinds},
                     week=await dayparts.week(conn, slot.id),
                     summary=await sales.summary(conn, slot.id, today),
                     rows=await sales.grid(conn, slot.id, today, 14),
@@ -176,7 +178,7 @@ def router() -> APIRouter:
                 if s.placement == "screen"
             }
             n = await screens.connected_count(conn, session.org.id)
-        ctx.setdefault("f", {"capacity": "", "timezone": install.TIMEZONE})
+        ctx.setdefault("f", {"capacity": 8, "timezone": install.TIMEZONE})
         return render(
             request, "slots.html", status, slots=mine, dayparts=kinds, sold=sold, paired=paired,
             n=n, **ctx,
@@ -201,6 +203,21 @@ def router() -> APIRouter:
             return RedirectResponse(f"/slots/{slot_id}/screens#screen-{id_}", 303)
         return await list_page(request, session, found=found, find=q)
 
+    @r.get("/slots/loop", response_class=HTMLResponse, dependencies=[Depends(require_owner)])
+    async def loop(request: Request):
+        """The picker of a screen's advertisers and the owner's share, drawn again on a press."""
+        q = request.query_params
+        field = "capacity" if "capacity" in q else "positions"
+        value, every = q.get(field, "")[:4], q.get("own_every", "")
+        page = q.get("placement") == "page"  # it has no loop, so no share to keep
+        every = int(every) if every in ("1", "2", "3", "4") and not page else 4
+        note, top = "", most_ads(every)
+        if value.isdecimal() and int(value) > top:
+            value = str(top)
+            note = t("At most {n} advertisers with yours this often.", locale_of(request))
+            note = note.format(n=top)
+        return render(request, "loop.html", field=field, value=value, every=every, note=note)
+
     @r.post("/slots", dependencies=[Depends(same_origin)], response_model=None)
     async def create(request: Request, session: Session = Depends(require_owner)):
         assert session.org
@@ -216,7 +233,7 @@ def router() -> APIRouter:
                     conn, session.org, terms, t("All day", locale_of(request))
                 )
         except slots.SlotError as e:
-            error = t(str(e), locale_of(request))
+            error = e.translated(locale_of(request))
             if fields.get("next") == "/start":  # the setup wizard's step
                 kind = "web" if fields.get("placement") == "page" else "screen"
                 return await routes_start.page(request, session, 400, kind, error=error, f=fields)

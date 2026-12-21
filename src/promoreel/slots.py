@@ -12,11 +12,13 @@ from psycopg import AsyncConnection
 
 from promoreel import install
 from promoreel.accounts import Org
+from promoreel.i18n import TemplateError
+from promoreel.loop import most_ads
 from promoreel.money import parse_amount
 from promoreel.push import CHANNEL
 
 
-class SlotError(ValueError):
+class SlotError(TemplateError):
     pass
 
 
@@ -49,6 +51,7 @@ class Terms:
     price_week: int | None
     price_month: int | None
     placement: Literal["screen", "page"] = "page"
+    own_every: int = 4  # on a screen, the owner's content after every this many ads
 
 
 async def create_slot(
@@ -89,16 +92,18 @@ async def _all_day(
     week: int | None,
     month: int | None,
     name: str = "All day",
+    own_every: int = 4,
 ) -> None:
     """A new slot's one daypart, painted into every hour (as migration 0017 makes them)."""
     await conn.execute(
         """with d as (insert into dayparts
-                        (slot_id, name, color, positions, price_day, price_week, price_month)
-                      values (%s, %s, '#6fa8dc', %s, %s, %s, %s) returning id, slot_id)
+                        (slot_id, name, color, positions, price_day, price_week, price_month,
+                         own_every)
+                      values (%s, %s, '#6fa8dc', %s, %s, %s, %s, %s) returning id, slot_id)
            insert into timetable (slot_id, weekday, hour, daypart_id)
            select d.slot_id, w, h, d.id
            from d, generate_series(0, 6) w, generate_series(0, 23) h""",
-        (slot_id, name, positions, day, week, month),
+        (slot_id, name, positions, day, week, month, own_every),
     )
 
 
@@ -108,14 +113,17 @@ async def get_slot(conn: AsyncConnection, slot_id: UUID) -> Slot | None:
     return Slot(*row) if row else None
 
 
-def parse_advertisers(text: str) -> int | None:
-    """How many advertisers share a kind, from a form; blank holds it: nothing sells until set."""
-    n = unicodedata.normalize("NFKC", text).strip()
+def parse_advertisers(text: str, every: str = "4") -> tuple[int | None, int]:
+    """How many advertisers share a kind, and after how many ads the owner's content plays, from a
+    form. Blank advertisers hold the kind: nothing sells until set."""
+    if every not in ("1", "2", "3", "4"):
+        raise TemplateError("Yours plays after every 1 to 4 ads.")
+    n, top = unicodedata.normalize("NFKC", text).strip(), most_ads(int(every))
     if not n:
-        return None
-    if not (n.isascii() and n.isdigit() and 1 <= int(n) <= 20):
-        raise ValueError("Advertisers are 1 to 20.")
-    return int(n)
+        return None, int(every)
+    if not (n.isascii() and n.isdigit() and 1 <= int(n) <= top):
+        raise TemplateError("Advertisers are 1 to {n}.", n=top)
+    return int(n), int(every)
 
 
 def parse_place(fields: dict[str, str]) -> tuple[str, str]:
@@ -133,19 +141,22 @@ def parse_place(fields: dict[str, str]) -> tuple[str, str]:
 
 def parse_terms(fields: dict[str, str]) -> Terms:
     name, tz = parse_place(fields)
+    placement = fields.get("placement", "")
+    share = "4" if placement == "page" else fields.get("own_every", "4")  # a page has no loop
     try:
-        cap = parse_advertisers(fields.get("capacity", ""))
+        cap, every = parse_advertisers(fields.get("capacity", ""), share)
         prices = [
             parse_amount(fields.get(k, "")) for k in ("price_day", "price_week", "price_month")
         ]
+    except TemplateError as e:
+        raise SlotError(e.template, **e.params) from None
     except ValueError as e:
         raise SlotError(str(e)) from None
     if all(p is None for p in prices):
         raise SlotError(NEED_PRICE)
-    placement = fields.get("placement", "")
     if placement not in PLACEMENTS:
         raise SlotError("Choose Screen or Web page.")
-    return Terms(name, tz, cap, *prices, placement=placement)
+    return Terms(name, tz, cap, *prices, placement=placement, own_every=every)
 
 
 async def create_org_slot(
@@ -166,8 +177,9 @@ async def create_org_slot(
     row = await cur.fetchone()
     assert row
     await _all_day(
-        conn, row[0], terms.capacity, terms.price_day, terms.price_week, terms.price_month, kind
-    )
+        conn, row[0], terms.capacity, terms.price_day, terms.price_week, terms.price_month, kind,
+        terms.own_every,
+    )  # fmt: skip
     return Slot(*row)
 
 

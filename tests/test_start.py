@@ -54,7 +54,7 @@ async def test_the_screen_steps_go_in_order(
         assert 'action="/slots"' in page and 'hx-post="/slots"' in page and HX in page
         assert '<input type="hidden" name="placement" value="screen">' in page
         assert '<input type="hidden" name="next" value="/start">' in page
-        assert 'type="radio"' not in page and "Where will ads show?" not in page
+        assert 'type="radio" name="placement"' not in page and "Where will ads show?" not in page
         assert "<li>Venue ✓</li>" in page and '<li aria-current="step">Screen slot</li>' in page
 
         r = await http.post("/slots", data={**NEW, "next": "/start"})

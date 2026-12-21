@@ -130,6 +130,34 @@ form.remove { margin-top: 1rem; }
 :is(td, li) form.remove { display: inline-block; margin: 0 0 0 .5rem; }
 .card-line { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1.5rem; }
 .card-line p, .card-line form.remove { margin: 0; }
+/* component: loop — a screen's loop, a box per place, ten to a row; the owner's own in ink. And, when
+   setting up, the controls it answers to */
+.loop { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .3rem .15rem; }
+.loop span { display: grid; place-items: center; min-height: 3rem; padding: .15rem; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: .8em; line-height: 1.25; color: var(--soft); background: var(--bar); border-radius: var(--radius); }
+.loop .own { color: var(--bg); background: var(--fg); font-weight: 700; }
+.loop .none { background: none; border: 1px dashed var(--field); }
+.loop + .hint { margin: .4rem 0 1.5rem; }
+.share { margin: 1rem 0; }
+.share .row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; margin: 0 0 .75rem; }
+.share .row > b { width: 11rem; }
+.share .step { display: flex; }
+.share .step input { width: 4rem; margin: 0; border-radius: 0; border-inline: 0; border-color: var(--fg); text-align: center; font-weight: 700; appearance: textfield; }
+.share .step input::-webkit-inner-spin-button { appearance: none; }
+.share .step button { touch-action: manipulation; width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: var(--radius); }
+.share .every { display: flex; border: 1px solid var(--fg); border-radius: var(--radius); }
+.share .every label { position: relative; margin: 0; cursor: pointer; }
+.share .every label + label { border-left: 1px solid var(--fg); }
+.share .every input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.share .every span { display: grid; place-items: center; min-height: 2.65rem; padding: 0 .7rem; }
+.share .every input:checked + span { color: var(--bg); background: var(--fg); font-weight: 700; }
+.share .every input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; }
+.share .hint { margin: .4rem 0; }
+.share .hint:empty { margin: 0; }  /* still there, so what it comes to say is read out */
+.share dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: .75rem 0 0; padding: .75rem 0; border-block: 1px solid var(--line); }
+.share dt { color: var(--soft); }
+.share dd { margin: 0; font-weight: 700; }
+.share dd small { display: block; font-weight: 400; color: var(--soft); }
+form:has([name="placement"][value="page"]:checked) :is(.own-every, .sold-out) { display: none; }  /* a web page has no loop */
 /* component: panel — a larger form over the page, opened by its button */
 .sheet { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto; padding: 1rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--float); }
 .sheet h3 { margin: 0 0 .75rem; font-size: 1em; }

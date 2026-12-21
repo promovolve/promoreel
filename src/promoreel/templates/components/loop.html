@@ -1,0 +1,24 @@
+{#- How a screen's hours are shared: the advertisers, how often the owner's own content plays, and
+    the loop that makes, sold out. A press asks the server (/slots/loop) for this again, so what is
+    drawn is the order screens play. It
+    names no content: the owner may have added none yet. The answer also says how many advertisers
+    fit; the number follows it after the swap, which leaves alone a value the owner changed. -#}
+{% macro span(s) -%}
+{% if s >= 60 %}{{ t("{m} min").format(m=s // 60) }}{% endif %}{% if s >= 60 and s % 60 %} {% endif %}{% if s % 60 %}{{ t("{s} s").format(s=s % 60) }}{% endif %}
+{%- endmacro %}
+{% macro step(by, label) %}<button type="button" class="plain" aria-label="{{ label }}" onclick="const i = this.parentNode.querySelector('input'); i.step{{ by }}(); i.dispatchEvent(new Event('change', { bubbles: true }))">{{ "+" if by == "Up" else "−" }}</button>{% endmacro %}
+{% macro picker(name, value, every, note="") %}
+{% set every = (every or 4)|int or 4 %}{% set x = sold_out(value, every) %}
+<fieldset class="share" aria-label="{{ t('How the screen is shared') }}" hx-get="/slots/loop" hx-trigger="change" hx-sync="this:replace" hx-swap="outerMorph" hx-include="[name=placement]" hx-on:htmx:after:swap="const i = this.querySelector('input'); i.value = i.getAttribute('value')">
+<div class="row"><b>{{ t("Advertisers") }}</b> <span class="step">{{ step("Down", t("One advertiser fewer")) }}<input type="number" name="{{ name }}" min="1" max="{{ most_ads(4) }}" value="{{ value or '' }}" aria-label="{{ t('Advertisers') }}">{{ step("Up", t("One advertiser more")) }}</span></div>
+<div class="row own-every" role="radiogroup" aria-label="{{ t('Yours after every') }}"><b>{{ t("Yours after every") }}</b> <span class="every">{% for n in (1, 2, 3, 4) %}<label><input type="radio" name="own_every" value="{{ n }}"{% if n == every %} checked{% endif %}><span>{{ t("1 ad") if n == 1 else t("{n} ads").format(n=n) }}</span></label>{% endfor %}</span></div>
+<p class="hint" role="status">{{ note }}</p>
+{% if x %}<div class="sold-out">
+{% set ad = namespace(n=0) %}
+<div class="loop" role="group" aria-label="{{ t('The loop, sold out') }}">{% for own in x.row %}{% if own %}<span class="own">{{ t("Yours") }}</span>{% else %}{% set ad.n = ad.n + 1 %}<span>{{ t("Ad {n}").format(n=ad.n) }}</span>{% endif %}{% endfor %}</div>
+<p class="hint">↺ {{ t("Sold out, it repeats every {t}. Places nobody buys are yours too.").format(t=span(x.seconds)) }}</p>
+<dl><div><dt>{{ t("Your content") }}</dt><dd>{{ t("At least every {t}").format(t=span(x.gap)) }}<small>{{ t("{p}% of the time when sold out").format(p=x.share) }}</small></dd></div>
+<div><dt>{{ t("Each advertiser") }}</dt><dd>{{ t("At least {n} plays an hour").format(n=x.least) }}</dd></div></dl>
+</div>{% endif %}
+</fieldset>
+{% endmacro %}
