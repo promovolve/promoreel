@@ -269,6 +269,7 @@ export const JA: Record<string, string> = {
   'Message after a scan': 'スキャン後のメッセージ',
   'Use a layer': 'レイヤー',
   'Choose…': '既存から選ぶ…',
+  'No text, image or box to pick': '選べるテキスト・画像・ボックスがありません',
   'Scan message': 'スキャン後のメッセージ',
   'Coupon sent ✓': 'クーポンを送りました ✓',
   'Check your phone': 'スマートフォンをご確認ください',
