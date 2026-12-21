@@ -304,7 +304,7 @@ export const JA: Record<string, string> = {
   'Enter and exit': '登場と退場',
   'Deselect': '選択を解除',
   'QR "{name}" needs a URL': 'リンク先未設定: 「{name}」',
-  'Pauses the video while layers show': '動画を止めて、その間レイヤーを出します',
+  'Pauses the video': '動画を一時停止します',
   'Mutes the sound': '音を消します',
   'Keeps the ad on after the video ends': '動画が終わった後も表示を続けます',
   'Shrinks the video and fills the space with bands': '動画を縮め、空いた所を帯で埋めます',
