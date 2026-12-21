@@ -9,7 +9,7 @@ per member, and Promoreel stores only a hash of it per booking.
 
 The code is in `src/promoreel/routes_owner.py` (the API), `scans.py` (claims and answers) and
 `coupons.py` (codes and uses). `dev/owner.py` is a working stand-in for an owner's site, in
-about 190 lines.
+about 280 lines.
 
 ## What the owner builds
 
@@ -73,7 +73,8 @@ Content-Type: application/json
 
 `member` is 1 to 128 characters. It must be **the same string for the same member on every
 scan**, and must **not** be the member's ID, email or anything that identifies them. A keyed
-hash works: `HMAC(secret, member_id)`, as `dev/owner.py` does. Promoreel hashes it again with
+hash works: `HMAC(secret, member_id)`. (`dev/owner.py` has no members: it gives each phone a random
+token in a cookie.) Promoreel hashes it again with
 the booking, so the same member can't be linked across bookings.
 
 **Reply** `200`
@@ -262,7 +263,7 @@ A 409 or 410 usually means a shared or old link. Tell the member to scan the scr
 ## Trying it locally
 
 `dev/demo.sh` runs Promoreel on `http://localhost:8140` and `dev/owner.py` (a "Test mart" where
-太郎 is always logged in) on `:8142`, already connected. The owner key is in
+each phone is a member of its own) on `:8142`, already connected. The owner key is in
 `.demo/<database>/seed.txt`.
 
 ```sh
