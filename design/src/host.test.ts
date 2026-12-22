@@ -4,6 +4,7 @@ import { addLayer, addTag } from '../../../cuelay/src/editor/actions';
 import { emptyProject, serializeProject } from '../../../cuelay/src/project/project';
 import { plainSnapshot } from '../../../cuelay/src/vast/fixtures';
 import { AUTOSAVE_MS, host, type Strings } from './host';
+import { slideTemplates } from './templates';
 
 const strings = new Proxy({}, { get: (_, k) => String(k) }) as Strings;
 const project = serializeProject({ ...addTag(emptyProject(), plainSnapshot()).project, name: 'Spring' });
@@ -362,6 +363,29 @@ test('the freeze dialog lists each text by its words and asks to check words a l
   expect(dialog.querySelector('.design-summary')!.previousElementSibling!.textContent).toBe('toCheck'); // counted above the list, which may scroll
   expect(dialog.querySelector<HTMLButtonElement>('button.design-next')!.disabled).toBe(false); // said, not blocked
   dialog.close();
+});
+
+test("the freeze dialog asks to check a template's example words, and only those", () => {
+  const { dialog, ready } = mount();
+  const subject = slideTemplates(true)[0].landscape.layers.find(l => l.name === '件名')!;
+  const layer = (id: string, text: string) => ({ id, name: id, content: { kind: 'text', text }, timing: { in: 0, out: 8 } });
+  const flagged = (...layers: object[]) => {
+    void ready(new Map([['ad.json', JSON.stringify({ creative: { duration: 16, layers } })]]));
+    const n = [...dialog.querySelectorAll('.design-summary li')].filter(li => li.textContent!.includes('stillFirst')).length;
+    dialog.close();
+    return n;
+  };
+  expect(flagged(layer(subject.id, '排水管清掃'), layer('text-1', '20%OFF'))).toBe(1);
+  expect(flagged(layer(subject.id, '消防設備点検'))).toBe(0);
+});
+
+test('a slide show is offered from the templates', async () => {
+  const { root } = mount(undefined, serializeProject(emptyProject()));
+  expect(root.querySelector('.canvas-start')).not.toBeNull();
+  await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
+  root.querySelector<HTMLButtonElement>('[data-action="start-slides"]')!.disabled = false; // no video encoder here
+  root.querySelector<HTMLButtonElement>('[data-action="start-slides"]')!.click();
+  expect([...root.querySelectorAll('[data-template] .template-name')].map(b => b.textContent)).toEqual(['Blank', 'Building notice', 'Nearby shop']);
 });
 
 test('a failed freeze keeps its heading, says why where focus is, and tries the same project again without asking again', async () => {

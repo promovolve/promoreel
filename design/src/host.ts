@@ -5,6 +5,7 @@ import { emptyProject, parseProject, serializeProject } from '../../../cuelay/sr
 import { freeze } from './freeze';
 import { ADVERTISER_EN, JA, OWNER_EN } from './ja';
 import { addToLibrary, chooser } from './library';
+import { isExample, slideTemplates } from './templates';
 import { upload } from './upload';
 
 export type Strings = Record<
@@ -60,11 +61,11 @@ export function shippedOf(ad: string | { creative?: unknown }): {
 /** The words Cuelay gives a new text, marquee or question, in English and as the page shows them: still there means unwritten. */
 const FIRST_WORDS = new Set(['Text', 'Your message here', 'Have you heard of this brand?'].flatMap(k => [k, JA[k] ?? k]));
 
-/** What to check before a version is made: words a layer was added with, a question over the whole video. */
+/** What to check before a version is made: words a layer was added with (a template's example too), a question over the whole video. */
 function checksOf(shipped: ReturnType<typeof shippedOf>) {
   return {
     unwritten: [...shipped.texts.map(x => ({ id: x.id, name: x.name, text: x.text })), ...shipped.questions.map(q => ({ id: q.id, name: q.name, text: q.question }))]
-      .filter(x => FIRST_WORDS.has(x.text.trim())),
+      .filter(x => FIRST_WORDS.has(x.text.trim()) || isExample(x.id, x.text)),
     covering: shipped.questions.filter(q => q.in !== undefined && q.in <= 0.1 && q.out! >= shipped.seconds - 0.1),
   };
 }
@@ -416,6 +417,7 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
     chooseFile: chooser({ fetch: fetchFn, dialog, open, strings: s }),
     takeFile: addToLibrary({ fetch: fetchFn, strings: s }),
     uploadVideo,
+    templates: slideTemplates(document.documentElement.lang === 'ja'),
     save,
     autosave: AUTOSAVE_MS, // the draft saves itself a moment after each edit (a save makes no version)
     exportTo: {
