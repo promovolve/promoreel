@@ -40,7 +40,7 @@
 </form>
 {% endif %}
 {% endif %}
-{% if session.role == "admin" and session.org.status == "active" and not session.user.operator %}
+{% if session.role == "admin" and session.org.status == "active" and not house and not session.user.operator %}
 <p><a href="/org/leave">{{ t("Leave") }}</a></p>
 {% endif %}
 {% endblock %}

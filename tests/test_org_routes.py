@@ -1,6 +1,8 @@
+import asyncio
 import html
 import re
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -384,14 +386,50 @@ async def test_operators_are_made_and_revoked_by_operators_only(
             await conn.execute(
                 "insert into staff_views (staff_id, org_id) values (%s, %s)", (staff.id, other)
             )
-        assert "Demo Foods" in (await h2.get("/org/members")).text
+        viewed = (await h2.get("/org/members")).text
+        assert "Demo Foods" in viewed and "/org/leave" not in viewed  # an operator never leaves
         assert (await http.post(of_staff, data={"operator": "no"})).status_code == 303
         assert await now(staff) == (False, "admin")
         page = await h2.get("/org/members")
         assert page.status_code == 200 and "Demo Foods" not in page.text
+        assert "/org/leave" not in page.text  # the house can't leave
         assert (await h2.get("/op/orgs")).status_code == 403
         async with pool.connection() as conn:
             cur = await conn.execute("select count(*) from staff_views where ended_at is null")
             assert await cur.fetchone() == (0,)
         assert (await http.post(f"/org/members/{staff.id}/remove")).status_code == 303
         assert await _count(pool, staff) == 0
+
+
+async def test_an_operator_made_during_a_demotion_is_an_admin(
+    pool: AsyncConnectionPool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+        m = await accounts.membership(conn, op.id)
+        assert m
+    staff = await member(pool, op, "staff@example.com")
+    making: list[asyncio.Task[None]] = []
+
+    async def make() -> None:
+        async with pool.connection() as conn:
+            await accounts.make_operator(conn, staff.email)
+
+    async with pool.connection() as conn:
+        execute = conn.execute
+
+        async def pressed_between(query: Any, params: Any = None) -> Any:
+            """Make operator, after the demotion has read that they are none."""
+            if query.startswith("update org_members"):
+                making.append(asyncio.create_task(make()))
+                await asyncio.sleep(0.3)
+            return await execute(query, params)
+
+        monkeypatch.setattr(conn, "execute", pressed_between)
+        await accounts.set_role(conn, m[0].id, staff.id, "member")
+        monkeypatch.undo()
+    await making[0]
+    async with pool.connection() as conn:
+        user = await accounts.get_user(conn, staff.id)
+        m = await accounts.membership(conn, staff.id)
+        assert user and user.operator and m and m[1] == "admin"

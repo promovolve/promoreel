@@ -30,7 +30,8 @@ def router() -> APIRouter:
         async with request.app.state.db().connection() as conn:
             members = await accounts.list_members(conn, session.org.id)
             last = await accounts.latest_side_request(conn, session.org.id)
-            house = await accounts.house(conn) if session.user.operator else None
+            house = await accounts.house(conn)
+        ours = house is not None and house.id == session.org.id
         waiting = last if last and last.status == "pending" else None  # one pending at most
         rejected = last.reject_reason if last and last.status == "rejected" else ""
         return render(
@@ -40,7 +41,8 @@ def router() -> APIRouter:
             members=members,
             waiting=waiting,
             rejected=rejected,
-            staff=house is not None and house.id == session.org.id,  # may change operators
+            house=ours,  # the operator's own organisation: it can't leave
+            staff=ours and session.user.operator,  # may change operators
             **context,
         )
 

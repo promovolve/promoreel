@@ -542,7 +542,9 @@ async def set_role(conn: AsyncConnection, org_id: UUID, user_id: UUID, role: Rol
     """An operator stays an admin of the house. Another organisation's user is left alone."""
     if role == "member":
         await _keep_an_admin(conn, org_id, user_id)
-    cur = await conn.execute("select operator from users where id = %s", (user_id,))
+    cur = await conn.execute(  # locked: `make_operator` at the same moment takes its turn
+        "select operator from users where id = %s for no key update", (user_id,)
+    )
     row = await cur.fetchone()
     if row and row[0]:
         raise AccountError("An operator's role can't be changed here.")
