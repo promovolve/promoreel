@@ -109,8 +109,10 @@ def router() -> APIRouter:
             async with request.app.state.db().connection() as conn:
                 if to == "no":
                     await accounts.revoke_operator(conn, user_id)
-                elif user := await accounts.get_user(conn, user_id):
+                elif user := await accounts.get_user(conn, user_id, lock=True):
                     await accounts.make_operator(conn, user.email)
+                else:
+                    raise accounts.AccountError("That person is no longer a member.")
         except accounts.AccountError as e:
             return await members_page(request, session, 400, error=t(str(e), locale))
         return RedirectResponse("/org/members", 303)
@@ -142,7 +144,11 @@ def router() -> APIRouter:
 
     @r.get("/org/leave", response_class=HTMLResponse, response_model=None)
     async def leave_page(request: Request, session: Session = Depends(require_org_admin)):
-        if not (session.org and session.org.status == "active"):
+        assert session.org
+        async with request.app.state.db().connection() as conn:
+            house = await accounts.house(conn)
+        ours = house is not None and house.id == session.org.id
+        if session.org.status != "active" or ours or session.user.operator:
             return RedirectResponse("/", 303)
         return render(request, "leave.html")
 

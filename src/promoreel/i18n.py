@@ -187,6 +187,7 @@ JA: dict[str, str] = {
     "Your request was not approved:": "申請は承認されませんでした：",
     "An organisation needs at least one admin.": "組織には管理者が1人以上必要です。",
     "There must be at least one operator.": "運営者が1人以上必要です。",
+    "That person is no longer a member.": "その方はすでにメンバーではありません。",
     "An operator's role can't be changed here.": "運営者の権限はここでは変更できません。",
     "An operator can't be removed here.": "運営者はここでは削除できません。",
     "Message (optional)": "メッセージ（任意）",

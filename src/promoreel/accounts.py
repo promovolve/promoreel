@@ -570,8 +570,12 @@ async def remove_member(conn: AsyncConnection, org_id: UUID, user_id: UUID, *, b
     )
 
 
-async def get_user(conn: AsyncConnection, user_id: UUID) -> User | None:
-    cur = await conn.execute(f"select {_USER} from users where id = %s", (user_id,))
+async def get_user(conn: AsyncConnection, user_id: UUID, *, lock: bool = False) -> User | None:
+    """`lock`: waits for a removal under way, and holds off the next one."""
+    cur = await conn.execute(
+        f"select {_USER} from users where id = %s{' for no key update' if lock else ''}",
+        (user_id,),
+    )
     row = await cur.fetchone()
     return _user(row) if row else None
 

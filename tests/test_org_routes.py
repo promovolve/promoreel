@@ -388,17 +388,42 @@ async def test_operators_are_made_and_revoked_by_operators_only(
             )
         viewed = (await h2.get("/org/members")).text
         assert "Demo Foods" in viewed and "/org/leave" not in viewed  # an operator never leaves
+        assert (await h2.get("/org/leave")).status_code == 303
         assert (await http.post(of_staff, data={"operator": "no"})).status_code == 303
         assert await now(staff) == (False, "admin")
         page = await h2.get("/org/members")
         assert page.status_code == 200 and "Demo Foods" not in page.text
         assert "/org/leave" not in page.text  # the house can't leave
+        assert (await h2.get("/org/leave")).status_code == 303
         assert (await h2.get("/op/orgs")).status_code == 403
         async with pool.connection() as conn:
             cur = await conn.execute("select count(*) from staff_views where ended_at is null")
             assert await cur.fetchone() == (0,)
         assert (await http.post(f"/org/members/{staff.id}/remove")).status_code == 303
         assert await _count(pool, staff) == 0
+
+
+async def test_a_member_removed_meanwhile_is_not_made_an_operator(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+        m = await accounts.membership(conn, op.id)
+        assert m
+    staff = await member(pool, op, "staff@example.com")
+    async with ui(db_url, schema, tmp_path) as http:
+        http.headers["Accept-Language"] = "en"
+        await login(pool, http, op)
+        async with pool.connection() as conn:
+            await accounts.remove_member(conn, m[0].id, staff.id, by=op)
+            press = asyncio.create_task(
+                http.post(f"/org/members/{staff.id}/operator", data={"operator": "yes"})
+            )
+            await asyncio.sleep(0.3)  # pressed before the removal is saved
+        r = await press
+    assert r.status_code == 400 and "That person is no longer a member." in r.text
+    async with pool.connection() as conn:
+        assert await accounts.get_user_by_email(conn, "staff@example.com") is None
 
 
 async def test_an_operator_made_during_a_demotion_is_an_admin(
