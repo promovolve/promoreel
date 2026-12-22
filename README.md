@@ -100,7 +100,7 @@ Then, to see something play:
 - **A screen** is any device with a current Chrome-based browser, such as a streaming stick or a small
   PC. A TV's built-in browser won't do. Reload the screens after you deploy a new version.
 - **A lost passkey:** `uv run python -m promoreel link EMAIL` prints a new sign-in link.
-  `operator EMAIL` makes another operator.
+  `operator EMAIL` makes another operator, as does **Make operator** on your own organisation's page.
 
 An R2 bucket needs three rules:
 

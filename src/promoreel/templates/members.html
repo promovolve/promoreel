@@ -12,13 +12,15 @@
 {% endif %}
 <h2>{{ t("Members") }}</h2>
 {% set admins = members|selectattr("role", "equalto", "admin")|list|length %}
+{% set operators = members|selectattr("user.operator")|list|length %}
 {% set k = cols(t("Name"), t("Email"), t("Role")) + ([Col(t("Change"), cls="act")] if session.role == "admin" else []) %}
 {% call table(k) %}
   {% for m in members %}
   <tr>
-    {{- td(k[0], m.user.display_name) }}{{ td(k[1], m.user.email) }}{{ td(k[2], t("Admin") if m.role == "admin" else t("Member")) }}
+    {{- td(k[0], m.user.display_name) }}{{ td(k[1], m.user.email) }}{{ td(k[2], t("Operator") if m.user.operator else t("Admin") if m.role == "admin" else t("Member")) }}
     {%- if session.role == "admin" %}{% call td(k[3]) %}
       {%- if not m.user.operator and (m.role != "admin" or admins > 1) %}<form method="post" action="/org/members/{{ m.user.id }}/role"><input type="hidden" name="role" value="{{ "member" if m.role == "admin" else "admin" }}"><button class="plain">{{ t("Make member") if m.role == "admin" else t("Make admin") }}</button></form>{% endif %}
+      {%- if staff and not m.user.operator %}<form method="post" action="/org/members/{{ m.user.id }}/operator" onsubmit='return confirm({{ t("Make this person an operator? They can see every organisation and manage the market.")|tojson }})'><input type="hidden" name="operator" value="yes"><button class="plain">{{ t("Make operator") }}</button></form>{% elif staff and operators > 1 %}<form method="post" action="/org/members/{{ m.user.id }}/operator"><input type="hidden" name="operator" value="no"><button class="plain">{{ t("Revoke operator") }}</button></form>{% endif %}
       {%- if m.user.id != session.user.id and not m.user.operator %}<form method="post" action="/org/members/{{ m.user.id }}/remove" onsubmit='return confirm({{ t("Remove this member? Their account is deleted.")|tojson }})'><button class="plain">{{ t("Remove") }}</button></form>{% endif %}{% endcall %}{% endif %}</tr>
   {% endfor %}
 {% endcall %}

@@ -30,6 +30,11 @@ JA: dict[str, str] = {
     "Member": "メンバー",
     "Make admin": "管理者にする",
     "Make member": "メンバーに戻す",
+    "Make operator": "運営者にする",
+    "Revoke operator": "運営者から外す",
+    "Make this person an operator? They can see every organisation and manage the market.": (
+        "この人を運営者にしますか？すべての組織を閲覧し、市場を管理できるようになります。"
+    ),
     "No access": "アクセスできません",
     "Your account can't open this page.": "お使いのアカウントではこのページを開けません。",
     "Passkeys are not supported by this browser.": "このブラウザはパスキーに対応していません。",
@@ -181,6 +186,7 @@ JA: dict[str, str] = {
     "Your request is waiting for review.": "申請は承認待ちです。",
     "Your request was not approved:": "申請は承認されませんでした：",
     "An organisation needs at least one admin.": "組織には管理者が1人以上必要です。",
+    "There must be at least one operator.": "運営者が1人以上必要です。",
     "An operator's role can't be changed here.": "運営者の権限はここでは変更できません。",
     "An operator can't be removed here.": "運営者はここでは削除できません。",
     "Message (optional)": "メッセージ（任意）",

@@ -12,6 +12,7 @@ from promoreel.pages import (
     form,
     locale_of,
     render,
+    require_operator,
     require_org_admin,
     require_session,
     same_origin,
@@ -29,6 +30,7 @@ def router() -> APIRouter:
         async with request.app.state.db().connection() as conn:
             members = await accounts.list_members(conn, session.org.id)
             last = await accounts.latest_side_request(conn, session.org.id)
+            house = await accounts.house(conn) if session.user.operator else None
         waiting = last if last and last.status == "pending" else None  # one pending at most
         rejected = last.reject_reason if last and last.status == "rejected" else ""
         return render(
@@ -38,6 +40,7 @@ def router() -> APIRouter:
             members=members,
             waiting=waiting,
             rejected=rejected,
+            staff=house is not None and house.id == session.org.id,  # may change operators
             **context,
         )
 
@@ -81,6 +84,31 @@ def router() -> APIRouter:
         try:
             async with request.app.state.db().connection() as conn:
                 await accounts.set_role(conn, session.org.id, user_id, new)
+        except accounts.AccountError as e:
+            return await members_page(request, session, 400, error=t(str(e), locale))
+        return RedirectResponse("/org/members", 303)
+
+    @r.post(
+        "/org/members/{user_id}/operator",
+        dependencies=[Depends(same_origin)],
+        response_model=None,
+    )
+    async def operator(
+        request: Request, user_id: UUID, session: Session = Depends(require_operator)
+    ):
+        """Only an operator makes or revokes one; `make_operator` refuses another org's user."""
+        locale = locale_of(request)
+        to = (await form(request)).get("operator", "")
+        if to not in ("yes", "no"):
+            return await members_page(
+                request, session, 400, error=t("Something went wrong. Please try again.", locale)
+            )
+        try:
+            async with request.app.state.db().connection() as conn:
+                if to == "no":
+                    await accounts.revoke_operator(conn, user_id)
+                elif user := await accounts.get_user(conn, user_id):
+                    await accounts.make_operator(conn, user.email)
         except accounts.AccountError as e:
             return await members_page(request, session, 400, error=t(str(e), locale))
         return RedirectResponse("/org/members", 303)

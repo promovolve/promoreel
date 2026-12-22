@@ -317,10 +317,26 @@ async def make_operator(conn: AsyncConnection, email: str) -> User:
     assert h
     await conn.execute(
         "insert into org_members (org_id, user_id, role) values (%s, %s, 'admin') "
-        "on conflict do nothing",
+        "on conflict (org_id, user_id) do update set role = 'admin'",
         (h.id, user.id),
     )
     return user
+
+
+async def revoke_operator(conn: AsyncConnection, user_id: UUID) -> None:
+    """They stay an admin of the house. The lock makes two operators who revoke each other at
+    once take turns."""
+    await conn.execute("select 1 from orgs where house for no key update")
+    cur = await conn.execute("select 1 from users where operator and id <> %s limit 1", (user_id,))
+    if await cur.fetchone() is None:
+        raise AccountError("There must be at least one operator.")
+    await conn.execute("update users set operator = false where id = %s", (user_id,))
+    # an organisation they were viewing: the view ends, and is recorded as ended
+    await conn.execute("update sessions set viewing = null where user_id = %s", (user_id,))
+    await conn.execute(
+        "update staff_views set ended_at = now() where staff_id = %s and ended_at is null",
+        (user_id,),
+    )
 
 
 _REQ = (
@@ -546,7 +562,7 @@ async def remove_member(conn: AsyncConnection, org_id: UUID, user_id: UUID, *, b
         raise AccountError("An operator can't be removed here.")
     await _keep_an_admin(conn, org_id, user_id)
     await conn.execute(
-        "delete from users where id = %s "
+        "delete from users where id = %s and not operator "  # made one just now: stays
         "and id in (select user_id from org_members where org_id = %s)",
         (user_id, org_id),
     )

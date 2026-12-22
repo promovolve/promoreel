@@ -322,3 +322,76 @@ async def test_an_admin_demoted_meanwhile_cannot_remove_the_last_one(
         assert m
         with pytest.raises(accounts.AccountError, match="at least one admin"):
             await accounts.remove_member(conn, m[0].id, taro.id, by=hanako)
+
+
+async def test_operators_are_made_and_revoked_by_operators_only(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    outsider = await advertiser_admin(pool)
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+        orgs = [await accounts.membership(conn, u.id) for u in (op, outsider)]
+        assert orgs[0] and orgs[1]
+        house, other = orgs[0][0].id, orgs[1][0].id
+    staff = await member(pool, op, "staff@example.com")
+
+    async def now(user: User) -> tuple[bool, str]:
+        async with pool.connection() as conn:
+            u, m = await accounts.get_user(conn, user.id), await accounts.membership(conn, user.id)
+            assert u and m
+            return u.operator, m[1]
+
+    async with ui(db_url, schema, tmp_path) as http, ui(db_url, schema, tmp_path) as h2:
+        for c in (http, h2):
+            c.headers["Accept-Language"] = "en"
+        await login(pool, http, op)
+        await login(pool, h2, staff)
+        of_op, of_staff, of_outsider = (
+            f"/org/members/{u.id}/operator" for u in (op, staff, outsider)
+        )
+        # an admin of the house is no operator, and can't become one alone
+        async with pool.connection() as conn:
+            await accounts.set_role(conn, house, staff.id, "admin")
+        assert "Make operator" not in (await h2.get("/org/members")).text
+        assert (await h2.post(of_staff, data={"operator": "yes"})).status_code == 403
+        assert (await h2.post(of_op, data={"operator": "no"})).status_code == 403
+        async with pool.connection() as conn:
+            await accounts.set_role(conn, house, staff.id, "member")
+
+        page = (await http.get("/org/members")).text
+        assert "Make operator" in page and "Revoke operator" not in page  # the only one
+        last = await http.post(of_op, data={"operator": "no"})
+        assert last.status_code == 400 and "There must be at least one operator." in last.text
+        no = await http.post(of_outsider, data={"operator": "yes"})
+        assert no.status_code == 400 and "That user belongs to an organisation." in no.text
+        assert (await http.post(of_staff, data={"operator": "x"})).status_code == 400
+        evil = {"Origin": "https://evil.test"}
+        r = await http.post(of_staff, data={"operator": "yes"}, headers=evil)
+        assert r.status_code == 403 and await now(staff) == (False, "member")
+
+        r = await http.post(of_staff, data={"operator": "yes"})
+        assert (r.status_code, r.headers["location"]) == (303, "/org/members")
+        assert await now(staff) == (True, "admin")
+        assert "Revoke operator" in (await http.get("/org/members")).text
+
+        # revoked while viewing an organisation: the view ends at once
+        assert (await h2.get("/op/orgs")).status_code == 200
+        async with pool.connection() as conn:
+            cur = await conn.execute(
+                "update sessions set viewing = %s where user_id = %s", (other, staff.id)
+            )
+            assert cur.rowcount
+            await conn.execute(
+                "insert into staff_views (staff_id, org_id) values (%s, %s)", (staff.id, other)
+            )
+        assert "Demo Foods" in (await h2.get("/org/members")).text
+        assert (await http.post(of_staff, data={"operator": "no"})).status_code == 303
+        assert await now(staff) == (False, "admin")
+        page = await h2.get("/org/members")
+        assert page.status_code == 200 and "Demo Foods" not in page.text
+        assert (await h2.get("/op/orgs")).status_code == 403
+        async with pool.connection() as conn:
+            cur = await conn.execute("select count(*) from staff_views where ended_at is null")
+            assert await cur.fetchone() == (0,)
+        assert (await http.post(f"/org/members/{staff.id}/remove")).status_code == 303
+        assert await _count(pool, staff) == 0
