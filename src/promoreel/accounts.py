@@ -510,6 +510,32 @@ async def list_members(conn: AsyncConnection, org_id: UUID) -> list[Member]:
     return [Member(_user(r[:4]), r[4]) for r in await cur.fetchall()]
 
 
+async def _keep_an_admin(conn: AsyncConnection, org_id: UUID, user_id: UUID) -> None:
+    """Refuses when nobody but this user is an admin. The lock makes two admins who remove or
+    demote each other at once take turns."""
+    await conn.execute("select 1 from orgs where id = %s for no key update", (org_id,))
+    cur = await conn.execute(
+        "select 1 from org_members where org_id = %s and user_id <> %s and role = 'admin' limit 1",
+        (org_id, user_id),
+    )
+    if await cur.fetchone() is None:
+        raise AccountError("An organisation needs at least one admin.")
+
+
+async def set_role(conn: AsyncConnection, org_id: UUID, user_id: UUID, role: Role) -> None:
+    """An operator stays an admin of the house. Another organisation's user is left alone."""
+    if role == "member":
+        await _keep_an_admin(conn, org_id, user_id)
+    cur = await conn.execute("select operator from users where id = %s", (user_id,))
+    row = await cur.fetchone()
+    if row and row[0]:
+        raise AccountError("An operator's role can't be changed here.")
+    await conn.execute(
+        "update org_members set role = %s where org_id = %s and user_id = %s",
+        (role, org_id, user_id),
+    )
+
+
 async def remove_member(conn: AsyncConnection, org_id: UUID, user_id: UUID, *, by: User) -> None:
     """One org per user, so the user goes (credentials and sessions cascade)."""
     if user_id == by.id:
@@ -518,6 +544,7 @@ async def remove_member(conn: AsyncConnection, org_id: UUID, user_id: UUID, *, b
     row = await cur.fetchone()
     if row and row[0]:
         raise AccountError("An operator can't be removed here.")
+    await _keep_an_admin(conn, org_id, user_id)
     await conn.execute(
         "delete from users where id = %s "
         "and id in (select user_id from org_members where org_id = %s)",

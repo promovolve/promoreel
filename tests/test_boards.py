@@ -153,6 +153,18 @@ async def test_save_notifies_the_boards_slots(pool: AsyncConnectionPool) -> None
         assert await boards.save(conn, org.id, u.id, ad, {"お知らせ": "x"}) == [sid]
 
 
+async def test_removing_who_saved_a_notice_keeps_it(pool: AsyncConnectionPool) -> None:
+    u, org = await _owner(pool)
+    staff = await _member(pool, org)
+    _, ad = await _placed(pool, org, "{お知らせ}")
+    async with pool.connection() as conn:
+        await boards.save(conn, org.id, staff.id, ad, {"お知らせ": "休館"})
+        await accounts.remove_member(conn, org.id, staff.id, by=u)
+        assert await accounts.get_user(conn, staff.id) is None
+        cur = await conn.execute("select value, updated_by from board_values")
+        assert await cur.fetchall() == [("休館", None)]
+
+
 async def test_a_long_notice_is_refused(
     pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
 ) -> None:

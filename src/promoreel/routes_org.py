@@ -67,6 +67,24 @@ def router() -> APIRouter:
             return await members_page(request, session, 400, error=t(str(e), locale_of(request)))
         return RedirectResponse("/org/members", 303)
 
+    @r.post(
+        "/org/members/{user_id}/role", dependencies=[Depends(same_origin)], response_model=None
+    )
+    async def role(request: Request, user_id: UUID, session: Session = Depends(require_org_admin)):
+        assert session.org
+        locale = locale_of(request)
+        new = (await form(request)).get("role", "")
+        if new not in ("admin", "member"):
+            return await members_page(
+                request, session, 400, error=t("Something went wrong. Please try again.", locale)
+            )
+        try:
+            async with request.app.state.db().connection() as conn:
+                await accounts.set_role(conn, session.org.id, user_id, new)
+        except accounts.AccountError as e:
+            return await members_page(request, session, 400, error=t(str(e), locale))
+        return RedirectResponse("/org/members", 303)
+
     @r.post("/org/side-request", dependencies=[Depends(same_origin)], response_class=HTMLResponse)
     async def side_request(request: Request, session: Session = Depends(require_org_admin)):
         assert session.org

@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import httpx
+import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from promoreel import accounts
@@ -251,3 +252,73 @@ async def test_an_admin_leaves_and_stays(
         await login(pool, other, hanako)
         assert (await other.get("/org/leave")).status_code == 403
         assert (await other.post("/org/leave")).status_code == 403
+
+
+async def test_an_admin_changes_roles_and_one_admin_always_remains(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    taro = await advertiser_admin(pool)
+    hanako = await member(pool, taro)
+
+    async def role_of(user: User) -> str:
+        async with pool.connection() as conn:
+            m = await accounts.membership(conn, user.id)
+            assert m
+            return m[1]
+
+    async with ui(db_url, schema, tmp_path) as http, ui(db_url, schema, tmp_path) as h2:
+        for c in (http, h2):
+            c.headers["Accept-Language"] = "en"
+        await login(pool, http, taro)
+        await login(pool, h2, hanako)
+        of_taro, of_hanako = (f"/org/members/{u.id}/role" for u in (taro, hanako))
+        assert (await h2.post(of_hanako, data={"role": "admin"})).status_code == 403
+        page = (await http.get("/org/members")).text
+        assert "Make admin" in page and "Make member" not in page  # not for the only admin
+        only = await http.post(of_taro, data={"role": "member"})
+        assert only.status_code == 400
+        assert "An organisation needs at least one admin." in only.text
+        assert (await http.post(of_hanako, data={"role": "operator"})).status_code == 400
+        evil = {"Origin": "https://evil.test"}
+        r = await http.post(of_hanako, data={"role": "admin"}, headers=evil)
+        assert r.status_code == 403 and await role_of(hanako) == "member"
+
+        r = await http.post(of_hanako, data={"role": "admin"})
+        assert (r.status_code, r.headers["location"]) == (303, "/org/members")
+        assert await role_of(hanako) == "admin"
+        assert "Make member" in (await h2.get("/org/members")).text  # at once, still signed in
+        assert (await h2.post(of_taro, data={"role": "member"})).status_code == 303
+        assert await role_of(taro) == "member"
+        assert (await http.post("/org/invites")).status_code == 403
+
+
+async def test_roles_of_operators_and_other_orgs_stay(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    admin = await advertiser_admin(pool)
+    async with pool.connection() as conn:
+        op = await accounts.make_operator(conn, "op@example.com")
+        op2 = await accounts.make_operator(conn, "op2@example.com")
+    async with ui(db_url, schema, tmp_path) as house:
+        house.headers["Accept-Language"] = "en"
+        await login(pool, house, op)
+        r = await house.post(f"/org/members/{op2.id}/role", data={"role": "member"})
+        assert r.status_code == 400
+        assert "An operator's role can't be changed here." in html.unescape(r.text)
+        await house.post(f"/org/members/{admin.id}/role", data={"role": "member"})
+    async with pool.connection() as conn:
+        for user in (admin, op2):
+            m = await accounts.membership(conn, user.id)
+            assert m and m[1] == "admin"
+
+
+async def test_an_admin_demoted_meanwhile_cannot_remove_the_last_one(
+    pool: AsyncConnectionPool,
+) -> None:
+    taro = await advertiser_admin(pool)
+    hanako = await member(pool, taro)  # sent the request while still an admin
+    async with pool.connection() as conn:
+        m = await accounts.membership(conn, taro.id)
+        assert m
+        with pytest.raises(accounts.AccountError, match="at least one admin"):
+            await accounts.remove_member(conn, m[0].id, taro.id, by=hanako)
