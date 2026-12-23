@@ -427,7 +427,7 @@ JA: dict[str, str] = {
     ),
     "Template name": "テンプレート名",
     "Delete “{name}”? What was made from it stays as it is.": (
-        "「{name}」を削除しますか？これから作ったものはそのまま残ります。"
+        "「{name}」を削除しますか？このテンプレートから作ったものはそのまま残ります。"
     ),
     "The template could not be saved.": "テンプレートを保存できませんでした。",
     "Give the template a name (100 characters at most).": (
