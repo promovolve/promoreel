@@ -18,7 +18,7 @@ from ohra import AskTimeoutError
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
-from promoreel import accounts
+from promoreel import accounts, messages
 from promoreel.app import create_app
 from promoreel.accounts import Org
 from promoreel.bookings import book, next_midnight
@@ -1044,3 +1044,59 @@ async def test_a_waiting_slots_screen_plays_nothing_and_says_why(
             await conn.execute("update slots set status = 'rejected' where id = %s", (slot,))
         body = (await http.get("/screen/state", headers=auth)).json()
         assert body["ads"] == [] and body["waiting"] == "rejected"
+
+
+async def test_state_carries_messages(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    slot, _ = await slot_with_ad(pool, tmp_path)
+    async with asgi(app_for(db_url, schema, tmp_path)) as http:
+        auth = await paired(http, pool, slot)
+        assert (await http.get("/screen/state", headers=auth)).json()["messages"] == []
+        async with pool.connection() as conn:
+            by = (await accounts.make_operator(conn, "op@example.com")).id
+            m = await messages.send(conn, None, None, "danger", "Quake", True, 60, by, NOW)
+        body = (await http.get("/screen/state", headers=auth)).json()
+    assert body["messages"] == [
+        {
+            "id": str(m), "from": "operator", "kind": "danger", "text": "Quake", "full": True,
+            "seconds": 3600, "by": "", "at": f"{NOW.astimezone(ZoneInfo('Asia/Tokyo')):%H:%M}",
+        }  # fmt: skip
+    ]
+    assert len(body["ads"]) == 1  # the list is there for when it ends
+
+
+async def test_a_waiting_slot_gets_messages(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    slot, _ = await slot_with_ad(pool, tmp_path)
+    async with asgi(app_for(db_url, schema, tmp_path)) as http:
+        auth = await paired(http, pool, slot)
+        async with pool.connection() as conn:
+            await conn.execute("update slots set status = 'pending' where id = %s", (slot,))
+            by = (await accounts.make_operator(conn, "op@example.com")).id
+            await messages.send(conn, None, None, "danger", "Quake", True, 60, by, NOW)
+        body = (await http.get("/screen/state", headers=auth)).json()
+    assert (body["waiting"], body["ads"]) == ("pending", [])
+    assert [m["text"] for m in body["messages"]] == ["Quake"]
+
+
+async def test_a_refused_screen_gets_no_message(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    slot, _ = await slot_with_ad(pool, tmp_path)
+    async with asgi(app_for(db_url, schema, tmp_path)) as http:
+        auth = await paired(http, pool, slot)
+        async with pool.connection() as conn:
+            await conn.execute(
+                "insert into screen_networks (screen_id, network, added_at)"
+                " select id, '203.0.113.0/24', now() from screens where slot_id = %s",
+                (slot,),
+            )
+            by = (await accounts.make_operator(conn, "op@example.com")).id
+            await messages.send(conn, None, None, "danger", "Quake", True, 60, by, NOW)
+        r = await http.get("/screen/state", headers=auth)
+        async with pool.connection() as conn:
+            (m,) = await messages.active(conn, None, NOW)
+    assert r.status_code == 403 and "Quake" not in r.text
+    assert (m.screens, m.received) == (1, 0)

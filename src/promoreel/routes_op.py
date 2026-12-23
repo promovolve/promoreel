@@ -15,6 +15,7 @@ from promoreel import (
     dayparts,
     deal,
     ios,
+    messages,
     networks,
     payments,
     sessions,
@@ -206,6 +207,7 @@ def router() -> APIRouter:
                     await accounts.reinstate_org(conn, org_id, by=session.user)
                 else:
                     await accounts.suspend_org(conn, org_id, by=session.user, reason=reason)
+                    await messages.take_down(conn, org_id, request.app.state.now())
         except accounts.AccountError as e:
             return await orgs_page(request, 400, error=t(str(e), locale_of(request)))
         if reason is not None:  # its waiting IOs close now; one Stripe refuses, the sweep retries

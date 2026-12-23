@@ -136,6 +136,8 @@ Ten tokens, each with a night value. Templates use the tokens; a literal colour 
 ### Named Rules
 **The Ink Only Rule.** No hue in the interface. Colour belongs to the ads, an owner's kinds and the schedule's ads, and each is always said in words beside it.
 
+**The Message Rule.** What a 画面メッセージ shows on a TV is not the interface: 危険 red, 注意 yellow, 案内 blue, each with its symbol and word (`bulletin.html`). The page shows them only to pick one and to preview it.
+
 **The Kind Colour Rule.** An owner picks a colour per kind; it fills that kind's swatch, its hours in a strip and its sold positions, and nothing else. A day on a kind colour has dark text in both themes.
 
 ## Typography

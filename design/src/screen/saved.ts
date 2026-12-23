@@ -1,13 +1,14 @@
 // A venue screen's last list, kept so a restart with no network still plays: what of it may play depends on
 // whether it is still current. Advertisers booked the hours it was for, so once those are over only the owner's own
 // videos (no booking) play.
+import type { Message } from './messages';
 import { fresh, isWidget, type Entry } from '../widgets/entry';
 
 /** A list this old plays nothing: a screen gone a week (offline, or where it isn't allowed) stops, as its files go. */
 export const MAX_AGE_MS = 7 * 86_400_000;
 
 /** `at`: when it came, by this device's clock; `until`: `at` plus the seconds the server said it lasts. */
-export type Saved = { ads: Entry[]; at: number; until: number; name?: string }; // name: shown when nothing plays
+export type Saved = { ads: Entry[]; at: number; until: number; name?: string; messages?: Message[] }; // name: shown when nothing plays
 /** What a screen plays with no connection: its saved list, only its own videos, or nothing. */
 export type Kind = 'saved' | 'own' | 'none';
 

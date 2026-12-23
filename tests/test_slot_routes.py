@@ -9,14 +9,16 @@ from pathlib import Path
 
 import httpx
 import pytest
+from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from promoreel import accounts, dayparts, sites
 from promoreel.accounts import User
 from promoreel.integrations import RUNNING
+from promoreel.push import CHANNEL
 from promoreel.slots import reject_slot
 from fake_stripe import PAY
-from helpers import paired, set_up
+from helpers import pair_screen, paired, set_up
 from promoreel.screens import PAIRING_TTL
 from test_integrations import _book_on  # pyright: ignore[reportPrivateUsage]
 from test_account_routes import UI, advertiser_admin, login, ui
@@ -2287,3 +2289,24 @@ async def test_wrong_codes_count_per_user_too(
             await approve(pool, theirs.rsplit("/", 1)[1])
             places[theirs] = await a_place(pool, theirs)
             assert await wrong(c, theirs) == 400
+
+
+async def test_a_moved_screen_is_told(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    """It gets the messages of the place it is at now."""
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, await owner_admin(pool))
+        where = await make_slot(http)
+        slot, kashiwa = UUID(where.rsplit("/", 1)[1]), await a_place(pool, where, "柏店")
+        async with pool.connection() as conn:
+            await pair_screen(conn, slot)
+            cur = await conn.execute("select id from screens where slot_id = %s", (slot,))
+            row = await cur.fetchone()
+            assert row
+        async with await AsyncConnection.connect(db_url, autocommit=True) as lc:
+            await lc.execute(f"listen {CHANNEL}")
+            r = await http.post(f"{where}/screens/{row[0]}/venue", data={"venue_id": kashiwa})
+            assert r.status_code == 303
+            told = [n.payload async for n in lc.notifies(timeout=1)]
+    assert told == [str(slot)]

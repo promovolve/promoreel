@@ -1,0 +1,28 @@
+{#- A message's three designs, for the TV (screen.html) and its preview (messages.html): their CSS, and a
+    <template> each that design/src/screen/bulletin.ts fills. Sizes are in em: the script sets each
+    bulletin's font size, the largest its text fits in. -#}
+{% macro bulletin_mark(kind) %}<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if kind == "danger" %}<path d="M32 6h36l26 26v36L68 94H32L6 68V32Z"/><path d="M50 27v30M50 73v.1"/>{% elif kind == "caution" %}<path d="M50 9 95 88H5Z"/><path d="M50 37v24M50 75v.1"/>{% else %}<circle cx="50" cy="50" r="43"/><path d="M50 47v26M50 28v.1"/>{% endif %}</svg>{% endmacro %}
+{% macro bulletin_word(kind) %}{{ {"danger": t("Danger"), "caution": t("Caution"), "info": t("Information")}[kind] }}{% endmacro %}
+{% macro bulletin_designs() %}
+<style>
+  .danger-ground { background: #c4001a; color: #fff; }
+  .caution-ground { background: #ffd400; color: #000; }
+  .info-ground { background: #0b4ea2; color: #fff; }
+  .bulletins { font-family: system-ui, sans-serif; display: grid; grid-auto-rows: minmax(0, 1fr); overflow: hidden; }
+  .bulletins[hidden] { display: none; }
+  .bulletin { box-sizing: border-box; min-width: 0; display: grid; grid-template-rows: auto 1fr; gap: .4em; padding: .8em; overflow: hidden; line-height: 1.3; text-align: left; }
+  .bulletin + .bulletin { border-top: .1em solid #fff; }
+  .bulletin .top-line { display: flex; align-items: center; gap: .3em; }
+  .bulletin svg { flex: none; width: .95em; }
+  .bulletin b { font-size: .66em; line-height: 1; white-space: nowrap; }
+  .bulletin small { margin-left: auto; font-size: .32em; overflow-wrap: anywhere; }
+  .bulletin .words { align-self: center; min-width: 0; margin: 0; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: pretty; }
+  .bulletin strong { display: block; font-weight: 700; }
+  .bulletin .words span { display: block; margin-top: .5em; font-size: .56em; line-height: 1.45; white-space: pre-line; }
+  .bulletins.low .bulletin { grid-template: 1fr / auto minmax(0, 1fr); align-items: center; gap: .7em; padding: .2em .7em; }
+  .bulletins.low small { display: none; }
+  .bulletins.low .words span { margin-top: 0; font-size: .7em; line-height: 1.35; }
+</style>
+{% for kind in ("danger", "caution", "info") %}<template id="bulletin-{{ kind }}"><article class="bulletin {{ kind }}-ground"><div class="top-line">{{ bulletin_mark(kind) }}<b>{{ bulletin_word(kind) }}</b><small data-operator="{{ t("Operator") }}"></small></div><p class="words"></p></article></template>
+{% endfor %}
+{% endmacro %}

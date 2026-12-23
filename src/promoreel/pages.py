@@ -129,12 +129,14 @@ def missing(request: Request, line: str = "There is nothing here.") -> PageError
 # A page's chapter in ヘルプ, per side: the first path it starts with; else the side's first
 _CHAPTERS: dict[str, tuple[tuple[str, str], ...]] = {
     "owner": (("/inbox", "inbox"), ("/slots", "slots"), ("/payable", "earnings"),
-              ("/ads", "ads"), ("/design", "ads"), ("/notices", "notices"), ("/org", "account"),
+              ("/ads", "ads"), ("/design", "ads"), ("/notices", "notices"),
+              ("/messages", "messages"), ("/org", "account"),
               ("/settings", "account"), ("/", "intro")),
     "advertiser": (("/ads", "ads"), ("/design", "ads"), ("/book", "book"), ("/venues", "book"),
                    ("/ios", "ios"), ("/wallet", "wallet"), ("/org", "account"), ("/", "intro")),
     "operator": (("/op/orgs", "orgs"), ("/op/slots", "slots"), ("/op/bookings", "bookings"),
                  ("/op/ios", "bookings"), ("/op/money", "money"), ("/op/venue-kinds", "kinds"),
+                 ("/op/messages", "messages"),
                  ("/", "intro")),
 }  # fmt: skip
 
@@ -164,7 +166,7 @@ def local(path: str, default: str = "/") -> str:
 # The pages a phone may use, their errors too: sign-in, pairing a screen from its QR, and getting a
 # passkey from another device's (/link/…). Every other page shows a phone only that phones are not
 # supported.
-PHONE_OK = frozenset({"/login", "/pair", "/passkey/added"})
+PHONE_OK = frozenset({"/login", "/pair", "/passkey/added", "/messages", "/op/messages"})
 
 
 def phone_ok(path: str) -> bool:

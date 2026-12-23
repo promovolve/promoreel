@@ -15,6 +15,8 @@ import { isWidget, localToday, type Entry } from '../widgets/entry';
 import { draw } from '../widgets/draw';
 import { Sequence } from '../widgets/sequence';
 import { playing } from '../widgets/main';
+import { showing, type Message } from './messages';
+import { drawBulletins, FULL, STRIP } from './bulletin';
 import { MAX_AGE_MS, playable, SavedList, type Kind } from './saved';
 
 document.getElementById('old')?.remove(); // this browser runs the screen: no "too old" message
@@ -128,6 +130,7 @@ let offline = false; // the event stream is down
 let fallback: Kind | undefined; // what of the saved list plays (Promoreel's latest is all of it); undefined: nothing yet
 let flipAt: ReturnType<typeof setTimeout> | undefined;
 let entries: Entry[] = [];
+let named = ''; // the screen's name, as last shown
 let sequence: Sequence | undefined;
 let loop: LoopState;
 // A loop is one pass over the whole list, widgets too
@@ -151,7 +154,7 @@ document.addEventListener('cuelay-play', e => {
 });
 // Widgets are drawn over the player; their turns are recorded as own content's plays, so their air is counted
 const stage = document.body.appendChild(document.createElement('div'));
-Object.assign(stage.style, { position: 'fixed', inset: '0' });
+stage.id = 'stage';
 
 let uploading = false; // one upload at a time: a tick or reconnect that finds one running is skipped
 async function upload(): Promise<void> {
@@ -185,10 +188,42 @@ function flash(): void {
 }
 for (const e of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(e, flash);
 
+// The operator's and the owner's messages: over everything with the ads stopped, or in a strip under them.
+const over = document.getElementById('message-full') as HTMLElement;
+const strip = document.getElementById('message-strip') as HTMLElement;
+let messages: Message[] = [];
+let stopped = false; // a full-screen message is up: no ad plays
+let tellAt: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows what is up now, and looks again when the next one ends. True: the ads were stopped and `list` plays again. */
+function tell(list = entries, name = named): boolean {
+  const now = Date.now(), s = showing(messages, now);
+  document.body.classList.toggle('with-strip', !s.full && s.up.length > 0); // before the text is sized: it gives the strip its height
+  document.body.classList.toggle('two', s.up.length > 1);
+  drawBulletins(over, s.full ? s.up : [], FULL);
+  drawBulletins(strip, s.full ? [] : s.up, STRIP);
+  clearTimeout(tellAt);
+  if (s.next !== undefined) tellAt = setTimeout(() => tell(), Math.min(s.next - now, 2 ** 31 - 1));
+  if (s.full === stopped) return false;
+  stopped = s.full;
+  if (stopped) { // off the page, the player stops its ad at once: one only covered would count as played
+    sequence?.stop();
+    player.playlist = [];
+    player.remove();
+    mounting = undefined;
+    return false;
+  }
+  stage.before(player);
+  show(list, name);
+  return true;
+}
+window.addEventListener('resize', () => tell());
+
 /** Plays a list: Promoreel's, or what of the saved one may play. Nothing to play: which screen this is. */
 function show(list: Entry[], name: string): void {
   sequence?.stop();
   entries = list;
+  named = name;
   // the player starts over, idle after the ad it is playing until the list's first run: a loop cut off here is never finished
   restart(player, [], () => { loop = undefined; });
   sequence = new Sequence(list, {
@@ -203,7 +238,7 @@ function show(list: Entry[], name: string): void {
     setTimer: (f, ms) => setTimeout(f, ms),
     clearTimer: t => clearTimeout(t as ReturnType<typeof setTimeout>),
   }, sequence?.last); // fetched again mid-loop, it carries on after what was up
-  sequence.start();
+  if (!stopped) sequence.start();
   if (idle) say(idle, name);
   const here = away?.querySelector('small');
   if (here) here.textContent = name;
@@ -235,7 +270,9 @@ async function refresh(): Promise<void> {
   if (state.token) token.set(state.token); // the old one works until this one is used
   for (const why of state.skipped) log(`ad skipped: ${why}`);
   waiting = !!state.waiting;
-  show(state.ads, state.name);
+  const at = Date.now();
+  messages = state.messages.map(({ seconds, ...m }) => ({ ...m, until: at + seconds * 1000 }));
+  if (!tell(state.ads, state.name)) show(state.ads, state.name); // first: no ad starts under a message
   if (state.waiting) {
     clearTimeout(joinedAt); // it stays up until the slot is decided
     joinedAt = undefined;
@@ -243,8 +280,7 @@ async function refresh(): Promise<void> {
   } else if (paired && !joinedAt) paired.hidden = true;
   fallback = 'saved';
   clearTimeout(flipAt);
-  const at = Date.now();
-  saved.put({ ads: state.ads, at, until: at + state.seconds * 1000, name: state.name });
+  saved.put({ ads: state.ads, at, until: at + state.seconds * 1000, name: state.name, messages });
   if (files) { const f = files, list = state.ads.filter((e): e is Ad => !isWidget(e)); saving = saving.then(() => f.save(list, at)).catch(e => log(`saving failed: ${e}`)); }
   // the QR encoder is loaded only when an ad draws one: loaded now, the service worker keeps it for offline
   if (state.ads.some(a => !isWidget(a) && a.creative.layers.some(l => l.content.kind === 'qr'))) import('../../../../cuelay/src/qr/main').catch(() => {});
@@ -308,9 +344,11 @@ function cutOff(): void {
 /** Refused for REFUSED_MS: its saved ads and their files go, so it stops playing; still paired, its name stays. */
 function drop(): void {
   const s = saved.get();
-  if (!s?.ads.length) return;
-  log('refused for 5 min: saved ads dropped');
-  saved.put({ ...s, ads: [] });
+  if (!s?.ads.length && !messages.length) return;
+  log('refused for 5 min: saved ads and messages dropped');
+  if (s) saved.put({ ...s, ads: [], messages: [] });
+  messages = [];
+  tell();
   void files?.clear();
   fallBack();
 }
@@ -334,7 +372,8 @@ function unpair(): void {
   fallback = undefined;
   clearTimeout(flipAt);
   notice.hidden = true;
-  show([], '');
+  messages = [];
+  if (!tell([], '')) show([], '');
   clearTimeout(refetchAt);
   waiting = false;
   if (idle) idle.hidden = true;
@@ -415,7 +454,10 @@ if (paired && just) {
 }
 if (token.get()) {
   periods.reopen(); // a period a power cut left open ends where it was last seen
-  if (saved.get()) fallBack(); // before the network answers, or with none
+  const s = saved.get();
+  if (s && s.at <= Date.now()) messages = s.messages ?? []; // a clock that was reset can't tell when they end
+  tell();
+  if (s) fallBack(); // before the network answers, or with none
   void run();
 }
 else void ask();

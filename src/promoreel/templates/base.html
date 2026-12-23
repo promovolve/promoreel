@@ -16,7 +16,7 @@
 {#- a phone (told by its User-Agent) is sent only the .phone line, except on a page that works on one (pages.PHONE_OK) -#}
 {%- set body_class = (["viewing"] if session and session.viewing else []) + (["phone"] if phone and phone_ok else []) %}
 <body{% if body_class %} class="{{ body_class|join(" ") }}"{% endif %}>
-{% if phone and not phone_ok %}<p class="phone">{{ t("Phones are not supported. Please use a computer or a tablet.") }}</p>
+{% if phone and not phone_ok %}<p class="phone">{{ t("Phones are not supported. Please use a computer or a tablet.") }}{% if session and (session.side == "operator" or "owner" in session.sides) %} <a href="{{ "/op/messages" if session.side == "operator" else "/messages" }}">{{ t("Send a message to screens") }}</a>{% endif %}</p>
 {% else %}
 {#- a bare page (it sets `bare`) is only its main: no skip link, no header, for anyone -#}
 {% if not bare %}<a class="skip" href="#main">{{ t("Skip to content") }}</a>{% endif %}
@@ -49,9 +49,9 @@
   {% if side and (side == "operator" or not multi) %}<span class="role">{{ t(side|side_label) }}</span>{% endif %}
   {% if not phone %}<nav id="pages" popover aria-label="{{ t('Main') }}">
     {{ nav(home, t("Overview")) }}
-    {% if side == "owner" %}{% if session.role == "admin" %}{{ nav("/inbox", t("IOs"), pending_ios, key="inbox") }}{% endif %}{{ nav("/slots", t("Slots")) }}{{ nav("/ads?side=owner", t("Videos")) }}{{ nav("/notices", t("Notices")) }}{{ nav("/payable", t("Earnings")) }}{% endif %}
+    {% if side == "owner" %}{% if session.role == "admin" %}{{ nav("/inbox", t("IOs"), pending_ios, key="inbox") }}{% endif %}{{ nav("/slots", t("Slots")) }}{{ nav("/ads?side=owner", t("Videos")) }}{{ nav("/notices", t("Notices")) }}{{ nav("/messages", t("Messages")) }}{{ nav("/payable", t("Earnings")) }}{% endif %}
     {% if side == "advertiser" %}{{ nav("/ads?side=advertiser", t("Creatives")) }}{{ nav("/venues", t("Book"), 0, "/book") }}{{ nav("/ios", t("IOs"), advertiser_needs) }}{{ nav("/wallet", t("Wallet")) }}{% endif %}
-    {% if side == "operator" %}{{ nav("/op/orgs", t("Organisations"), pending) }}{{ nav("/op/slots", t("Slots"), pending_slots) }}{{ nav("/op/bookings", t("IOs")) }}{{ nav("/op/money/review", t("Money"), money_n, "/op/money") }}{{ nav("/op/venue-kinds", t("Venue types")) }}{% endif %}
+    {% if side == "operator" %}{{ nav("/op/orgs", t("Organisations"), pending) }}{{ nav("/op/slots", t("Slots"), pending_slots) }}{{ nav("/op/bookings", t("IOs")) }}{{ nav("/op/money/review", t("Money"), money_n, "/op/money") }}{{ nav("/op/venue-kinds", t("Venue types")) }}{{ nav("/op/messages", t("Messages")) }}{% endif %}
     {{ nav(help_href, t("Help")) }}
   </nav>{% endif %}
   <div class="top-end">

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "components/alert.html" import alert %}
+{% from "components/part.html" import part %}
+{% from "bulletin.html" import bulletin_designs, bulletin_mark, bulletin_word with context %}
+{% block title %}{{ t("Messages") }} · {{ site }}{% endblock %}
+{#- how long, in the words of its choice -#}
+{% macro long(n) %}{% if n < 60 %}{{ t("{n} minutes").format(n=n) }}{% elif n == 60 %}{{ t("1 hour") }}{% else %}{{ t("{n} hours").format(n=n // 60) }}{% endif %}{% endmacro %}
+{% macro way(full) %}{{ t("Full screen, ads stop") if full else t("Strip at the bottom, ads continue") }}{% endmacro %}
+{#- what is up: the text, where and how, until when -#}
+{% macro shown(m, where) %}<p class="said">{{ m.text }}</p>
+<p class="quiet">{{ bulletin_word(m.kind) }} · {{ where }} · {{ way(m.full) }} · {{ t("Until {time}").format(time=(m.ends_at|local).strftime("%m/%d %H:%M")) }}</p>{% endmacro %}
+{% block main %}
+{% set looks = session.viewing or session.read_only %}
+<h1>{{ t("Messages") }}</h1>
+{{ bulletin_designs() }}
+<script type="module" src="/static/design/preview.js"></script>
+<section id="messages">
+{% set here = 'hx-target="#messages" hx-select="#messages" hx-swap="outerMorph"' %}
+{#- as sent and received changes, drawn again on its own: what is being typed below stays -#}
+<div id="up" hx-get="{{ to }}" hx-trigger="every 5s" hx-select="#up" hx-swap="outerMorph">
+{% for m in theirs %}<div>{{ shown(m, t("From the operator")) }}</div>{% endfor %}
+{% for m in mine %}
+<div>{{ shown(m, t("Every screen") if operator else m.venue or t("All venues")) }}
+<p>{{ t("Received by {n} of {m} screens").format(n=m.received, m=m.screens) }}</p>
+{% if m.missing %}<p class="quiet">{{ t("Not yet:") }} {{ m.missing[:20]|join(", ") }}{% if m.missing|length > 20 %} {{ t("and {n} more").format(n=m.missing|length - 20) }}{% endif %}</p>{% endif %}
+<p class="quiet">{{ t("Sent by {who}, {time}").format(who=m.sent_by or "—", time=(m.created_at|local).strftime("%m/%d %H:%M")) }}</p>
+{% if not looks %}<form method="post" action="{{ to }}/{{ m.id }}/stop" hx-post="{{ to }}/{{ m.id }}/stop" hx-disable="find button" hx-target="#up" hx-select="#up" hx-swap="outerMorph"><button class="danger">{{ t("Take down") }}</button></form>{% endif %}</div>
+{% endfor %}
+</div>
+{% if not looks %}
+<form method="post" action="{{ to }}" hx-post="{{ to }}" hx-disable="find button" {{ here|safe }}>
+{% if sure is not none %}
+{% set place = names.get(f.where, "") %}
+{% for name in ("kind", "text", "show", "minutes", "where") if name in f %}<input type="hidden" name="{{ name }}" value="{{ f[name] }}">{% endfor %}
+{% call part("sure", t("Show on {n} connected screens?").format(n=sure)) %}
+<div><message-preview kind="{{ f.kind }}"{% if f.show == "full" %} full{% endif %} by="{{ place or org_name }}" at="{{ (now|local).strftime("%H:%M") }}">{{ f.text }}</message-preview>
+<p>{% if not operator %}{{ place or t("All venues") }} · {% endif %}{{ way(f.show == "full") }} · {{ long(f.minutes|int) }}</p>
+{% if f.show == "full" %}<p><b>{{ t("Ads stop on every owner's screens.") if operator else t("Ads stop.") }}</b></p>{% endif %}
+<button name="sure" value="1">{{ t("Send message") }}</button> <button name="edit" value="1" class="plain">{{ t("Back") }}</button></div>
+{% endcall %}
+{% else %}
+{{ alert(error) }}
+<fieldset class="kinds"><legend>{{ t("Type of message") }}</legend>{% for k in kinds %}<label class="{{ k }}-ground"><input type="radio" name="kind" value="{{ k }}" required{% if f.kind == k %} checked{% endif %}>{{ bulletin_mark(k) }}<b>{{ bulletin_word(k) }}</b></label>{% endfor %}</fieldset>
+<label>{{ t("Message") }}<textarea name="text" rows="3" maxlength="{{ max }}" required>{{ f.text }}</textarea><small class="quiet">{{ t("The first line shows large.") }}</small></label>
+{% if not operator %}
+{% if venues|length > 1 %}<label>{{ t("Where") }}<select name="where" required><option value="">{{ t("Choose") }}</option><option value="all"{% if f.where == "all" %} selected{% endif %}>{{ t("All venues") }}</option>{% for v in venues %}<option value="{{ v.id }}"{% if f.where == v.id|string %} selected{% endif %}>{{ v.name }}</option>{% endfor %}</select></label>
+{% else %}<input type="hidden" name="where" value="all">{% endif %}
+{% endif %}
+<label><input type="radio" name="show" value="full" required{% if f.show != "strip" %} checked{% endif %}> {{ way(true) }}</label>
+<label><input type="radio" name="show" value="strip"{% if f.show == "strip" %} checked{% endif %}> {{ way(false) }}</label>
+<label>{{ t("How long") }}<select name="minutes">{% for n in minutes %}<option value="{{ n }}"{% if (f.minutes or "60") == n|string %} selected{% endif %}>{{ long(n) }}</option>{% endfor %}</select></label>
+<button>{{ t("Continue") }}</button>
+<p class="quiet">{{ t("Silent, and needs the internet. It adds to alarms and official alerts; it does not replace them.") }}</p>
+{% endif %}
+</form>
+{% endif %}
+</section>
+{% endblock %}

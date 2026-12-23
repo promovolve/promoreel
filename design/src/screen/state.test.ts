@@ -54,3 +54,12 @@ test('parseScreenState carries why a slot waits and the slot\'s name; an unknown
   expect(parseScreenState({ ...base, waiting: 'other' }).waiting).toBeUndefined();
   expect([parseScreenState(base).waiting, parseScreenState(base).slotName]).toEqual([undefined, '']);
 });
+
+test('parseScreenState carries the messages up, without a malformed one', () => {
+  const base = { slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 60, ads: [] };
+  const good = { id: 'm', from: 'operator', kind: 'danger', text: 'Quake', full: true, seconds: 3600, by: '', at: '14:32' };
+  expect(parseScreenState(base).messages).toEqual([]);
+  expect(parseScreenState({ ...base, messages: 'x' }).messages).toEqual([]);
+  const bad = [null, 7, { ...good, text: 1 }, { ...good, seconds: -1 }, { ...good, from: 'x' }, { ...good, full: 'yes' }, { ...good, id: 0 }, { ...good, kind: 'x' }, { ...good, by: 1 }, { ...good, at: undefined }];
+  expect(parseScreenState({ ...base, messages: [...bad, good] }).messages).toEqual([good]);
+});

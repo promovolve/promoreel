@@ -481,6 +481,7 @@ def router() -> APIRouter:
             venue_id = UUID((await form(request)).get("venue_id", ""))
             async with request.app.state.db().connection() as conn:
                 await screens.set_venue(conn, session.org.id, slot_id, screen_id, venue_id)
+                await bookings.notify_slot(conn, slot_id)  # the messages at its new place
         except (ValueError, screens.ScreenError):  # a bad id, or not the org's place or screen
             error = t(venues.NO_VENUE, locale_of(request))
             return await slot_page(request, slot, 400, tab="screens", error=error)

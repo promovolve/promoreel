@@ -44,6 +44,7 @@ from promoreel import (
     routes_start,
     routes_venues,
     routes_boards,
+    routes_messages,
     runtime,
     sessions,
     site_map,
@@ -488,6 +489,7 @@ def create_app(
     app.include_router(routes_venues.router())
     app.include_router(routes_sites.router())
     app.include_router(routes_boards.router())
+    app.include_router(routes_messages.router())
     app.include_router(routes_ads.router(media))
     app.include_router(routes_ios.router())
     app.include_router(routes_reports.router())

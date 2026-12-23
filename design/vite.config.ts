@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         design: 'src/main.ts',
         photo: 'src/photo.ts', // a store's photo on Settings → 店舗
+        preview: 'src/preview.ts', // a message as the TV will show it, before it is sent
         qr: 'src/qr.ts', // the パスキー page's link as a QR, for a phone
         player: '../../cuelay/src/player/cuelay-video.ts',
         screen: 'src/screen/screen.ts', // the store screen page, served by /screen

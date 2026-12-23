@@ -19,10 +19,14 @@ function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
   return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); } };
 }
 
+const KINDS = ['danger', 'caution', 'info'].map(k =>
+  `<template id="bulletin-${k}"><article class="bulletin ${k}"><div><b>${k}</b><small data-operator="Operator"></small></div><p class="words"></p></article></template>`).join('');
+
 async function load(route: Route): Promise<void> {
   (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(`http://localhost/screen?market=${M}`);
   document.body.innerHTML = `<section id="pair" hidden><p id="code"></p><div id="qr"></div><output id="message"></output></section>
     <p id="idle" data-text="{name}" hidden></p><section id="away" hidden><small></small></section><p id="which" hidden></p><p id="offline" hidden></p>
+    <section id="message-full" hidden></section><section id="message-strip" hidden></section>${KINDS}
     <p id="paired" hidden data-text="Connected to {org} · {slot}." data-waiting="{slot} · Waiting for the operator's approval" data-rejected="{slot} · Not approved"><span></span> <button>Disconnect</button></p>
     <cuelay-video></cuelay-video>`;
   vi.stubGlobal('fetch', vi.fn(route));
@@ -409,4 +413,116 @@ test('just paired to an approved slot, its state leaves where it joined up for i
   await load(waitingSlot(() => undefined));
   const paired = document.getElementById('paired')!;
   expect([paired.hidden, paired.querySelector('span')!.textContent]).toEqual([false, 'Connected to Mart · Front.']);
+});
+
+const booked = { videoUrl: 'https://cdn.example/v.mp4', creative: fixture(), adParameters: '{}', booking: 'b1' };
+const sent = (over: Record<string, unknown> = {}) => ({ id: 'm1', from: 'operator', kind: 'danger', text: 'Quake', full: true, seconds: 600, by: '', at: '14:32', ...over });
+const MINUTE = 60_000;
+
+/** The screen online with one ad and `messages`; `push` sends it another state. Counts the ads started. */
+async function online(messages: unknown[]) {
+  let now = messages, control!: ReadableStreamDefaultController<Uint8Array>, attempts = 0, down = false;
+  const say = () => control.enqueue(new TextEncoder().encode('event: changed\ndata: {}\n\n'));
+  document.addEventListener('cuelay-play', e => { if ((e as CustomEvent<{ event: string }>).detail.event === 'attempt') attempts++; });
+  await load(async url => {
+    if (down) throw new TypeError('offline');
+    if (url.endsWith('/screen/events')) return new Response(new ReadableStream({ start(c) { control = c; say(); } }));
+    if (url.endsWith('/screen/state')) return Response.json({ ads: [{ ...booked, video: booked.videoUrl }], until: 'x', seconds: 86_400, name: 'Till 1', messages: now });
+    return Response.json({});
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  return {
+    push: async (m: unknown[]) => { now = m; say(); await vi.advanceTimersByTimeAsync(10); },
+    cut: async () => { down = true; control.close(); await vi.advanceTimersByTimeAsync(10); },
+    attempts: () => attempts,
+  };
+}
+const video = () => document.querySelector('cuelay-video');
+const over = () => document.getElementById('message-full')!;
+const strip = () => document.getElementById('message-strip')!;
+const said = (el: Element) => [...el.querySelectorAll('.words')].map(w => w.textContent);
+
+test('a full-screen message takes the player off the page and shows its text; no ad starts, also on a new list', async () => {
+  const s = await online([sent({ text: '<b>Quake</b>' })]);
+  expect([over().hidden, said(over())[0], over().querySelector('.words b')]).toEqual([false, '<b>Quake</b>', null]);
+  await s.push([sent()]);
+  expect([said(over())[0], strip().hidden, video(), s.attempts()]).toEqual(['Quake', true, null, 0]);
+});
+
+test('a message coming while an ad plays stops it; taken down, the ads start again', async () => {
+  const s = await online([]);
+  expect([video() !== null, s.attempts(), over().hidden]).toEqual([true, 1, true]);
+  await s.push([sent()]);
+  expect([video(), over().hidden]).toEqual([null, false]);
+  await s.push([]);
+  expect([video() !== null, over().hidden, s.attempts()]).toEqual([true, true, 2]);
+});
+
+test('it ends on time without a connection, and the ads start again', async () => {
+  const s = await online([sent()]);
+  await s.cut();
+  await vi.advanceTimersByTimeAsync(9 * MINUTE);
+  expect([over().hidden, video()]).toEqual([false, null]);
+  await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  expect([over().hidden, video() !== null]).toEqual([true, true]);
+  expect(s.attempts()).toBeGreaterThan(0);
+});
+
+test('a strip leaves the ads playing, and makes room under them', async () => {
+  const s = await online([]);
+  await s.push([sent({ full: false }), sent({ id: 'm2', from: 'owner', text: 'Heat', full: false })]);
+  expect([strip().hidden, said(strip()), over().hidden]).toEqual([false, ['Quake', 'Heat'], true]);
+  expect([video() !== null, document.body.classList.contains('with-strip')]).toEqual([true, true]);
+  await s.push([]);
+  expect([strip().hidden, document.body.classList.contains('with-strip')]).toEqual([true, false]);
+});
+
+test('a restart with no network shows a message it had, not one that has ended', async () => {
+  const list = (until: number, at = Date.now()) => localStorage.setItem(`promoreel-screen-list ${M}`, JSON.stringify({
+    ads: [booked], at, until: at + 86_400_000, name: 'Till 1', messages: [{ id: 'm', from: 'operator', kind: 'danger', text: 'Quake', full: true, until, by: '', at: '' }] }));
+  const off = () => load(async () => { throw new TypeError('offline'); });
+  list(Date.now() + MINUTE);
+  await off();
+  expect([over().hidden, said(over())[0], video()]).toEqual([false, 'Quake', null]);
+  await vi.advanceTimersByTimeAsync(MINUTE + 1000);
+  expect([over().hidden, video() !== null]).toEqual([true, true]);
+  list(Date.now() - 1);
+  await off();
+  expect(over().hidden).toBe(true);
+  list(Date.now() + 366 * 86_400_000, Date.now() + 365 * 86_400_000); // its clock was reset: how long is left can't be told
+  await off();
+  expect(over().hidden).toBe(true);
+});
+
+test('unpaired, it shows no message, and its code', async () => {
+  let paired = true;
+  await load(async url => {
+    if (!paired) return url.includes('/screen/pair') ? new Promise<Response>(() => {}) : new Response('{}', { status: 401 });
+    if (url.endsWith('/screen/events')) return new Response('event: changed\ndata: {}\n\n');
+    return Response.json({ ads: [], until: 'x', seconds: 3600, name: 'Till 1', messages: [sent()] });
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(over().hidden).toBe(false);
+  paired = false;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect([over().hidden, document.getElementById('pair')!.hidden, video() !== null]).toEqual([true, false, true]);
+});
+
+test('refused where it is for 5 minutes with no ads saved, its message goes too', async () => {
+  const now = Date.now();
+  localStorage.setItem(`promoreel-screen-list ${M}`, JSON.stringify({ ads: [], at: now, until: now + 86_400_000, name: 'Till 1',
+    messages: [{ id: 'm', from: 'owner', kind: 'danger', by: '', at: '', text: 'Fire', full: true, until: now + 60 * MINUTE }] }));
+  await load(async () => new Response('{"error":"address not allowed"}', { status: 403 }));
+  expect(over().hidden).toBe(false);
+  await vi.advanceTimersByTimeAsync(6 * MINUTE);
+  expect(over().hidden).toBe(true);
+});
+
+test('each message has its own type, its first line large, and who sent it when', async () => {
+  await online([sent(), sent({ id: 'm2', from: 'owner', kind: 'caution', text: 'Fire on floor 2\n\nUse the stairs.\nNo lift.', by: 'Shibuya', at: '14:40' })]);
+  const [quake, fire] = over().children;
+  expect([quake.className, fire.className]).toEqual(['bulletin danger', 'bulletin caution']);
+  expect([fire.querySelector('strong')!.textContent, fire.querySelector('.words span')!.textContent]).toEqual(['Fire on floor 2', 'Use the stairs.\nNo lift.']);
+  expect(quake.querySelector('.words span')).toBeNull();
+  expect([quake, fire].map(n => n.querySelector('small')!.textContent)).toEqual(['Operator 14:32', 'Shibuya 14:40']);
 });

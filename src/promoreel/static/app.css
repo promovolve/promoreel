@@ -88,10 +88,10 @@ dialog.manual > * { max-width: 36rem; margin-inline: auto; }
 p.phone { display: block; margin: 0; padding: 3rem 1.5rem; font-size: 1.15em; }
 body.phone .top { padding-inline: 1rem; }
 body.phone .role { white-space: nowrap; }
-body.phone :is(input, select) { font-size: 1.15em; }  /* 16.1px on the 14px body: iOS zooms into a field under 16px, and stays zoomed */
+body.phone :is(input, select, textarea) { font-size: 1.15em; }  /* 16.1px on the 14px body: iOS zooms into a field under 16px, and stays zoomed */
 .skip:focus { left: 1rem; top: .5rem; z-index: 20; padding: .25rem .5rem; background: var(--bg); }
 main { width: 100%; max-width: 72rem; margin: 0 auto; padding: 1.5rem 2rem; }  /* one width for every page: the left edge never moves */
-main > form:not(.bar), main .part form:not(.bar), main > p, main > .notice, main > .error, main cuelay-video { max-width: 36rem; }  /* a form or a paragraph reads best in a narrow column */
+main > form:not(.bar), #messages, main .part form:not(.bar), main > p, main > .notice, main > .error, main cuelay-video { max-width: 36rem; }  /* a form or a paragraph reads best in a narrow column */
 a { color: var(--accent); text-underline-offset: 2px; }
 summary { cursor: pointer; }  /* every fold opens */
 label { display: block; margin: 1rem 0; }
@@ -197,6 +197,16 @@ button:not(:disabled):hover, a.button:hover { background: color-mix(in srgb, var
 :is(button.plain, button.danger, a.button.plain, .sides button, .menu-button, .who-button):not(:disabled):hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
 button.link:hover { background: none; }
 textarea { min-height: 5rem; resize: vertical; }
+.said { white-space: pre-line; overflow-wrap: anywhere; font-weight: 700; }  /* a message on screens, as typed */
+.kinds { display: grid; margin: 1.5rem 0 1rem; grid-template-columns: repeat(3, 1fr); gap: .5rem; padding: 0; border: 0; }  /* a message's designs (bulletin.html), to pick one */
+.kinds legend { margin-bottom: .5rem; }
+.kinds label { position: relative; display: grid; justify-items: center; align-content: center; gap: .25rem; margin: 0; aspect-ratio: 16 / 9; border-radius: var(--radius); cursor: pointer; }
+.kinds svg { width: 1.75rem; }
+.kinds input { position: absolute; left: .5rem; top: .5rem; margin: 0; }
+.kinds label:has(:checked) { outline: 3px solid var(--fg); outline-offset: 2px; }
+message-preview { display: block; position: relative; aspect-ratio: 16 / 9; margin-bottom: 1rem; container-type: size; background: #000; }  /* the TV, as the message will look on it */
+message-preview .bulletins { position: absolute; inset: 0; }
+message-preview .bulletins.low { top: auto; height: 18cqh; }
 /* The place's timetable: a week of hour cells, a palette of kinds to paint on it; wider than the page's column,
    never wider than the window. A tablet: the week on top, the palette and the preview under it, side by side. */
 .timetable { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start;  }

@@ -1,3 +1,4 @@
+{% from "bulletin.html" import bulletin_designs with context %}
 <!doctype html>
 <html lang="{{ locale }}">
 <head>
@@ -7,7 +8,13 @@
   <style>
     html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 16px system-ui, sans-serif; }
     /* The ad fills the screen, letterboxed to its own shape. */
-    cuelay-video { position: fixed; inset: 0; margin: auto; max-width: 100vw; max-height: 100vh; aspect-ratio: 16 / 9; }
+    cuelay-video { position: fixed; inset: 0 0 var(--strip, 0px); margin: auto; max-width: 100vw; max-height: calc(100vh - var(--strip, 0px)); aspect-ratio: 16 / 9; }
+    #stage { position: fixed; inset: 0 0 var(--strip, 0px); }  /* widgets, drawn over the ad's box */
+    /* A message from the operator or the owner: over everything with the ads stopped, or a strip the ads make room for. */
+    .with-strip { --strip: 18vh; }
+    .with-strip.two { --strip: 28vh; }
+    #message-full, #message-strip { position: fixed; inset: 0; z-index: 2; }
+    #message-strip { top: auto; height: var(--strip); z-index: 1; }
     /* Over the ad's box, which is as big as the screen even with nothing playing. */
     #pair, #idle { z-index: 1; position: fixed; inset: 0; margin: auto; height: max-content; text-align: center; }
     #pair { display: grid; justify-items: center; gap: 1rem; padding: 0 1rem; }
@@ -18,15 +25,15 @@
     #qr svg { display: block; width: 100%; height: 100%; }
     output { min-height: 1.5em; color: #f88; }
     /* Just paired: where it joined and a way out, over whatever plays, for a minute. Its slot not approved: that, until it is. */
-    #paired { z-index: 1; position: fixed; inset: auto 0 2rem; margin: 0 auto; width: max-content; max-width: 90vw; padding: .75rem 1.25rem; border-radius: 8px; background: rgb(0 0 0 / .8); font-size: 1.5rem; }
+    #paired { z-index: 1; position: fixed; inset: auto 0 calc(2rem + var(--strip, 0px)); margin: 0 auto; width: max-content; max-width: 90vw; padding: .75rem 1.25rem; border-radius: 8px; background: rgb(0 0 0 / .8); font-size: 1.5rem; }
     #paired[hidden] { display: none; }
     #paired button { margin-left: 1rem; padding: .25rem .75rem; border: 1px solid #eee; border-radius: 6px; background: none; color: inherit; font: inherit; }
     #paired button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     /* Which screen this is, small in a corner: on start and on a touch, for its owner to look up. */
-    #which { z-index: 1; position: fixed; right: .75rem; bottom: .75rem; margin: 0; padding: .25rem .5rem; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: .875rem; }
+    #which { z-index: 1; position: fixed; right: .75rem; bottom: calc(.75rem + var(--strip, 0px)); margin: 0; padding: .25rem .5rem; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: .875rem; }
     #which[hidden] { display: none; }
     /* No connection to the server (or refused): says so, red and blinking, until it is back. */
-    #offline { z-index: 2; position: fixed; top: .75rem; right: .75rem; margin: 0; padding: .25rem .6rem; border-radius: 4px; background: #e53935; color: #fff; font-size: .875rem; font-weight: 600; animation: blink 1s steps(1) infinite; }
+    #offline { z-index: 3; position: fixed; top: .75rem; right: .75rem; margin: 0; padding: .25rem .6rem; border-radius: 4px; background: #e53935; color: #fff; font-size: .875rem; font-weight: 600; animation: blink 1s steps(1) infinite; }
     #offline[hidden] { display: none; }
     @keyframes blink { 50% { opacity: 0; } }
     /* Refused where it is, nothing left to play: why it is blank, for whoever stands in front of it. */
@@ -62,6 +69,9 @@
   </section>
   <p id="paired" hidden data-text="{{ t("Connected to {org} · {slot}.") }}" data-waiting="{{ t("{slot} · Waiting for the operator's approval") }}" data-rejected="{{ t("{slot} · Not approved") }}"><span></span> <button>{{ t("Disconnect") }}</button></p>
   <p id="which" hidden></p>
+  {{ bulletin_designs() }}
+  <section id="message-full" class="bulletins" role="alert" hidden></section>
+  <section id="message-strip" class="bulletins low" role="status" hidden></section>
   <p id="offline" hidden>{{ t("Offline") }}</p>
   <p id="old">{{ t("This browser can't run the screen. Open this address in a current browser such as Chrome, on a device plugged into the TV.") }}</p>
   <cuelay-video pixels></cuelay-video>

@@ -24,7 +24,7 @@ from ohra import ActorSystem, StatusReply, ask_with_status
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
-from promoreel import dayparts
+from promoreel import dayparts, messages
 from promoreel.bookings import ads_today, next_midnight, today_in
 from promoreel.loop import build_loop
 from promoreel.media import Media
@@ -199,6 +199,7 @@ def router(
         async with pool().connection() as conn:
             slot = await get_slot(conn, screen.slot_id)
             assert slot
+            shown_now = await messages.for_screen(conn, screen.id, at)  # its slot approved or not
             if slot.status != "active":  # waiting for the operator, or not approved: no ads at all
                 until = next_midnight(slot.timezone, at)
                 waiting: dict[str, Any] = {
@@ -209,6 +210,7 @@ def router(
                     "ads": [],
                     "waiting": slot.status,
                     "slot_name": slot.name,
+                    "messages": shown_now,
                 }
                 if token := await renew(conn, screen.id, token_of(request)):
                     waiting["token"] = token
@@ -260,6 +262,7 @@ def router(
                 (until - at).total_seconds()
             ),  # a screen's clock may be off: count down
             "ads": ads,
+            "messages": shown_now,
         }
         if token:  # a day old: the device keeps the new one
             body["token"] = token

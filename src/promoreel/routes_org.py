@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from promoreel import accounts, ios
+from promoreel import accounts, ios, messages
 from promoreel.i18n import t
 from promoreel.pages import (
     PageError,
@@ -158,6 +158,7 @@ def router() -> APIRouter:
         try:
             async with request.app.state.db().connection() as conn:
                 await accounts.leave(conn, session.org.id, request.app.state.now())
+                await messages.take_down(conn, session.org.id, request.app.state.now())
         except accounts.AccountError as e:
             locale = locale_of(request)
             raise PageError(400, t("Leave", locale), t(str(e), locale)) from e
