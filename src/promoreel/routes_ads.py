@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from promoreel import ads, assets, library
+from promoreel import ads, assets, library, slide_templates
 from promoreel.ads import MAX_PROJECT
 from promoreel.creatives import IngestError
 from promoreel.i18n import t
@@ -617,6 +617,61 @@ def router(media: Media) -> APIRouter:
             name = await library.remove(conn, session.org.id, item_id)
             free = await assets.release(conn, session.org.id, [name]) if name else []
         if name is None:
+            raise _no_such_route(request)
+        await assets.unlink(request.app.state.db(), free, media.delete)
+        return Response(status_code=204)
+
+    def template_json(kept: slide_templates.SlideTemplate) -> dict[str, str]:
+        return {"id": str(kept.id), "name": kept.name, "project": kept.project}
+
+    @r.get("/api/slide-templates")
+    async def templates_list(
+        request: Request, session: Session = Depends(require_maker)
+    ) -> Response:
+        assert session.org
+        async with request.app.state.db().connection() as conn:
+            kept = await slide_templates.of_org(conn, session.org.id)
+        return JSONResponse({"items": [template_json(k) for k in kept]})
+
+    @r.post("/api/slide-templates", dependencies=[Depends(same_origin)])
+    async def template_add(
+        request: Request, session: Session = Depends(require_maker)
+    ) -> Response:
+        assert session.org
+        locale = locale_of(request)
+        try:
+            raw = await read_capped(request, slide_templates.MAX_TEMPLATE)
+        except TooLargeError:
+            line = t("The template is too large to save (2 MB at most).", locale)
+            raise ApiError(413, line) from None
+        try:
+            data = json.loads(raw)
+            name, project = data["name"], data["project"]
+            # what the database can't hold: a NUL, or half a surrogate pair (a ValueError)
+            if b"\0" in (name + project).encode() or not isinstance(json.loads(project), dict):
+                raise TypeError
+        except (ValueError, KeyError, TypeError):
+            raise _bad(request, "The template could not be saved.") from None
+        name = name.strip()
+        if not 0 < len(name) <= slide_templates.NAME_MAX:
+            raise _bad(request, "Give the template a name (100 characters at most).")
+        async with request.app.state.db().connection() as conn:
+            kept = await slide_templates.add(conn, session.org.id, name, project)
+        if kept is None:
+            line = t("Your organisation has 30 templates. Delete one first.", locale)
+            raise ApiError(409, line)
+        return JSONResponse(template_json(kept), status_code=201)
+
+    @r.delete("/api/slide-templates/{template_id}", dependencies=[Depends(same_origin)])
+    async def template_remove(
+        request: Request, template_id: UUID, session: Session = Depends(require_maker)
+    ) -> Response:
+        assert session.org
+        async with request.app.state.db().connection() as conn:
+            await assets.hold(conn)  # first, so nothing starts using its files meanwhile
+            names = await slide_templates.remove(conn, session.org.id, template_id)
+            free = await assets.release(conn, session.org.id, names or [])
+        if names is None:
             raise _no_such_route(request)
         await assets.unlink(request.app.state.db(), free, media.delete)
         return Response(status_code=204)

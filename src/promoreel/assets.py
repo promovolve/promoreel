@@ -218,11 +218,12 @@ _TEXT = "c.video_url || c.ad_parameters || c.creative::text"  # where a creative
 # The one rule for "in use". A file (`names`) is used, by `org` or with none by anyone, when its
 # hash is in: a library row; a live ad's project; a version an IO holds, or a live ad's version
 # that no IO used or that is its current one (playlists, the sample and own screens play it); a
-# venue's photo; the site's logo (the house's). An ad is live while it isn't deleted (hidden) or
-# an IO holds a version of it. An IO holds what it uses (a line, a schedule, a booking, a stop)
-# until its settlement has been closed for `keep`: no day waiting, since the last was decided;
-# without days, since it was declined, expired or withdrawn. A booking with no IO holds for good,
-# and so does the creative of a booking that no ad has (ingested from the command line).
+# venue's photo; a kept slide show template; the site's logo (the house's). An ad is live while
+# it isn't deleted (hidden) or an IO holds a version of it. An IO holds what it uses (a line, a
+# schedule, a booking, a stop) until its settlement has been closed for `keep`: no day waiting,
+# since the last was decided; without days, since it was declined, expired or withdrawn. A
+# booking with no IO holds for good, and so does the creative of a booking that no ad has
+# (ingested from the command line).
 _USED = f"""
 with n as (select name, left(name, 64) as sha from unnest(%(names)s::text[]) as name),
 closed as (
@@ -262,6 +263,8 @@ select n.name from n where
           and (v.io_held or (v.ad_id in (select id from live)
                              and (not v.io_used or v.id = a.current_version))))
     or exists (select from venues s where position(n.sha in s.photo) > 0
+               and (%(org)s::uuid is null or s.org_id = %(org)s))
+    or exists (select from slide_templates s where position(n.sha in s.project) > 0
                and (%(org)s::uuid is null or s.org_id = %(org)s))
     or exists (select from install i where position(n.sha in i.logo) > 0 and (%(org)s::uuid is null
                or exists (select from orgs o where o.id = %(org)s and o.house)))

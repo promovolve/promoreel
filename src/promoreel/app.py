@@ -103,7 +103,8 @@ PAGE_HEADERS = {  # every response, unless it set its own (the media's CSP stays
 log = logging.getLogger(__name__)
 
 MAX_BODY = 1024 * 1024
-UPLOADS = ("/api/assets/", "/api/ads/")  # they cap their own bodies (read_capped), as does
+# These cap their own bodies (read_capped), as does LOGO
+UPLOADS = ("/api/assets/", "/api/ads/", "/api/slide-templates")
 LOGO = "/op/site"  # the site's form with its logo
 
 

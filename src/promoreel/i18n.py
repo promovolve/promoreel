@@ -413,6 +413,16 @@ JA: dict[str, str] = {
         "プロジェクトが大きすぎて保存できません（最大20 MB）。"
     ),
     "The project could not be saved.": "広告を保存できませんでした。",
+    "The template is too large to save (2 MB at most).": (
+        "テンプレートが大きすぎて保存できません（最大2 MB）。"
+    ),
+    "The template could not be saved.": "テンプレートを保存できませんでした。",
+    "Give the template a name (100 characters at most).": (
+        "テンプレートに名前を付けてください（100文字まで）。"
+    ),
+    "Your organisation has 30 templates. Delete one first.": (
+        "組織のテンプレートは30件までです。先に1件削除してください。"
+    ),
     # the design page and its plugin
     "The design editor isn't built.": "デザインエディタがビルドされていません。",
     "Saves your changes, then makes a version that bookings play. Making it costs nothing and sends nothing to an owner.": "変更を保存してから、予約で流れるバージョンを作ります。作るだけでは費用はかからず、オーナーにも何も届きません。",  # noqa: E501
