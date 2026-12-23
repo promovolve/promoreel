@@ -592,6 +592,7 @@ JA: dict[str, str] = {
     "Save": "保存",
     "Notices": "お知らせ",
     "Messages": "画面メッセージ",
+    "Shows on screens only, not on web pages.": "画面だけに表示されます。Webページには出ません。",
     "Send a message to screens": "画面にメッセージを出す",
     "Enter the message.": "メッセージを入力してください。",
     "Type of message": "メッセージの種類",

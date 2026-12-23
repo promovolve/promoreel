@@ -12,6 +12,7 @@
 {% block main %}
 {% set looks = session.viewing or session.read_only %}
 <h1>{{ t("Messages") }}</h1>
+<p class="quiet">{{ t("Shows on screens only, not on web pages.") }}</p>
 {{ bulletin_designs() }}
 <script type="module" src="/static/design/preview.js"></script>
 <section id="messages">
