@@ -67,14 +67,15 @@
     {% if not session.viewing %}{{ nav("/account/passkeys", t("Passkeys")) }}{% endif %}
     {% if side != "operator" and "operator" in session.sides %}<form method="post" action="/account/side"><input type="hidden" name="side" value="operator"><button class="link">{{ t("Back to the operator") }}{% if side_waiting.operator %} ({{ side_waiting.operator }}){% endif %}</button></form>{% endif %}
     {{ lang }}
-    <form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>
+    {#- viewing an organisation: it would sign out the staff member; the bar above has the way out -#}
+    {% if not session.viewing %}<form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>{% endif %}
   </div>
 </header>
 {% else %}
 <header>
   <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
   {{ lang }}
-  {% if session %}<form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>{% endif %}
+  {% if session and not session.viewing %}<form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>{% endif %}
 </header>
 {% endif %}
 <main id="main">
