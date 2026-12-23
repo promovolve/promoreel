@@ -88,6 +88,8 @@ export const JA: Record<string, string> = {
   'Make a slide show': 'スライドショーを作る',
   'Pick a template': 'テンプレートを選ぶ',
   'Blank': '白紙',
+  'All': 'すべて',
+  'Category': 'カテゴリー',
   'Back': '戻る',
   "Pick the ad's video first": '先に動画を選んでください',
   'No video yet: the ad needs one': '動画がまだありません。最初に動画を選んでください。',

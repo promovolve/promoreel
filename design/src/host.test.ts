@@ -385,7 +385,8 @@ test('a slide show is offered from the templates', async () => {
   await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
   root.querySelector<HTMLButtonElement>('[data-action="start-slides"]')!.disabled = false; // no video encoder here
   root.querySelector<HTMLButtonElement>('[data-action="start-slides"]')!.click();
-  expect([...root.querySelectorAll('[data-template] .template-name')].map(b => b.textContent)).toEqual(['Blank', 'Building notice', 'Nearby shop']);
+  expect([...root.querySelectorAll('[data-template] .template-name')].map(b => b.textContent)).toEqual(['Blank', ...slideTemplates(false).map(t => t.name)]);
+  expect([...root.querySelectorAll('[data-group]')].map(b => b.textContent)).toEqual(['All', 'Buildings', 'Restaurants', 'Shops', 'Jobs and events']);
 });
 
 test('a failed freeze keeps its heading, says why where focus is, and tries the same project again without asking again', async () => {
