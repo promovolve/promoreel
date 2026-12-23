@@ -655,16 +655,19 @@ def router(media: Media) -> APIRouter:
         try:
             raw = await read_capped(request, slide_templates.MAX_TEMPLATE)
         except TooLargeError:
-            line = t("The template is too large to save (2 MB at most).", locale)
+            line = t("The template is too large to save (256 KB at most).", locale)
             raise ApiError(413, line) from None
         try:
             data = json.loads(raw)
             name, project = data["name"], data["project"]
             # what the database can't hold: a NUL, or half a surrogate pair (a ValueError)
-            if b"\0" in (name + project).encode() or not isinstance(json.loads(project), dict):
+            show = json.loads(project)
+            if b"\0" in (name + project).encode() or not isinstance(show, dict):
                 raise TypeError
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError):
             raise _bad(request, "The template could not be saved.") from None
+        if not slide_templates.ours(cast(dict[str, Any], show), media):
+            raise _bad(request, "A template's pictures must come from your library.")
         name = name.strip()
         if not 0 < len(name) <= slide_templates.NAME_MAX:
             raise _bad(request, "Give the template a name (100 characters at most).")

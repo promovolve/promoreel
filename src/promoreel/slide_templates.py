@@ -2,13 +2,16 @@
 Functions take `conn`, never commit."""
 
 from dataclasses import dataclass
+from typing import Any, cast
 from uuid import UUID
 
 from psycopg import AsyncConnection
 
 from promoreel import assets
+from promoreel.media import Media
 
-MAX_TEMPLATE = 2 * 1024 * 1024  # bytes; a library picture is only a link in it
+# bytes; a picture is only a link in it, so one is some 15 KB. The picker fetches all of them.
+MAX_TEMPLATE = 256 * 1024
 MAX_TEMPLATES = 30  # an organisation's
 NAME_MAX = 100
 
@@ -18,6 +21,23 @@ class SlideTemplate:
     id: UUID
     name: str
     project: str
+
+
+def ours(project: dict[str, Any], media: Media) -> bool:
+    """Whether every picture and font it names is a stored file or inside it (assets/...): the
+    picker draws it in every colleague's browser, which must fetch nothing from elsewhere."""
+    todo: list[Any] = [v for k, v in project.items() if k != "variables"]  # those are words
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            d = cast(dict[str, Any], x)
+            src = d.get("src", "assets/")
+            if not isinstance(src, str) or not (src.startswith("assets/") or media.stored(src)):
+                return False
+            todo += d.values()
+        elif isinstance(x, list):
+            todo += cast(list[Any], x)
+    return True
 
 
 async def of_org(conn: AsyncConnection, org_id: UUID) -> list[SlideTemplate]:

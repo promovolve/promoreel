@@ -8,7 +8,7 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from promoreel import assets, slide_templates
-from test_account_routes import login, ui
+from test_account_routes import UI, login, ui
 from test_ad_routes import advertiser, on_disk, put, uploaded
 from test_assets import PNG, sha
 
@@ -84,7 +84,10 @@ async def test_what_is_refused(
         assert (r.status_code, r.json()) == (400, {"error": unread})
         big = {"name": "n", "project": show("x" * slide_templates.MAX_TEMPLATE)}
         r = await http.post(URL, json=big)
-        assert r.status_code == 413 and "2 MB" in r.json()["error"]
+        assert r.status_code == 413 and "256 KB" in r.json()["error"]
+        deep = '{"a":' + "[" * 100_000 + "]" * 100_000 + "}"
+        r = await http.post(URL, json={"name": "n", "project": deep})
+        assert (r.status_code, r.json()) == (400, {"error": unread})
         evil = {"Origin": "https://evil.example"}
         r = await http.post(URL, json={"name": "n", "project": show()}, headers=evil)
         assert r.status_code == 403
@@ -94,6 +97,35 @@ async def test_what_is_refused(
         r = await http.post(URL, json={"name": "n", "project": show()})
         assert r.status_code == 409 and "Delete one first" in r.json()["error"]
         assert len((await http.get(URL)).json()["items"]) == 1
+
+
+async def test_its_pictures_and_fonts_are_the_librarys(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    """Every colleague's browser fetches them as the picker opens: none from anywhere else."""
+    u, _ = await advertiser(pool, "a@example.com")
+
+    def using(where: str, src: object) -> dict[str, str]:
+        slide, image, font = (
+            {"src": src} if where == k else {} for k in ("slide", "image", "font")
+        )
+        creative = {"layers": [{"content": {"kind": "image", **image}}], "fonts": [font]}
+        project = {"slides": {"items": [slide]}, "creative": creative}
+        return {"name": "n", "project": json.dumps(project)}
+
+    async with ui(db_url, schema, tmp_path) as http:
+        http.headers["Accept-Language"] = "en"
+        await login(pool, http, u)
+        ours = f"{UI}/media/assets/{sha(PNG)}.png"
+        for where in ("slide", "image", "font"):
+            for src in ("https://evil.example/a.png", "//evil.example/a.png", "data:,x", 1):
+                r = await http.post(URL, json=using(where, src))
+                assert r.status_code == 400, (where, src)
+                assert "from your library" in r.json()["error"]
+            for src in (ours, "assets/a.png"):  # the library's, or inside the project
+                assert (await http.post(URL, json=using(where, src))).status_code == 201, src
+        named = json.dumps({"variables": {"src": "昼"}})  # a word of the text's, not a file
+        assert (await http.post(URL, json={"name": "n", "project": named})).status_code == 201
 
 
 async def test_a_template_keeps_its_picture(

@@ -92,6 +92,7 @@ export const JA: Record<string, string> = {
   'Category': 'カテゴリー',
   'Yours': '自分の',
   'Save as a template…': 'テンプレートとして保存…',
+  "Can't be opened": '開けません',
   'Only a slide show can be a template': 'テンプレートにできるのはスライドショーだけです',
   'Back': '戻る',
   "Pick the ad's video first": '先に動画を選んでください',

@@ -104,7 +104,7 @@ log = logging.getLogger(__name__)
 
 MAX_BODY = 1024 * 1024
 # These cap their own bodies (read_capped), as does LOGO
-UPLOADS = ("/api/assets/", "/api/ads/", "/api/slide-templates")
+UPLOADS = ("/api/assets/", "/api/ads/")
 LOGO = "/op/site"  # the site's form with its logo
 
 
