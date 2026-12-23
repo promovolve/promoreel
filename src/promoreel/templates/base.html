@@ -52,7 +52,7 @@
     {% if side == "owner" %}{% if session.role == "admin" %}{{ nav("/inbox", t("IOs"), pending_ios, key="inbox") }}{% endif %}{{ nav("/slots", t("Slots")) }}{{ nav("/ads?side=owner", t("Videos")) }}{{ nav("/notices", t("Notices")) }}{{ nav("/messages", t("Messages")) }}{{ nav("/payable", t("Earnings")) }}{% endif %}
     {% if side == "advertiser" %}{{ nav("/ads?side=advertiser", t("Creatives")) }}{{ nav("/venues", t("Book"), 0, "/book") }}{{ nav("/ios", t("IOs"), advertiser_needs) }}{{ nav("/wallet", t("Wallet")) }}{% endif %}
     {% if side == "operator" %}{{ nav("/op/orgs", t("Organisations"), pending) }}{{ nav("/op/slots", t("Slots"), pending_slots) }}{{ nav("/op/bookings", t("IOs")) }}{{ nav("/op/money/review", t("Money"), money_n, "/op/money") }}{{ nav("/op/venue-kinds", t("Venue types")) }}{{ nav("/op/messages", t("Messages")) }}{% endif %}
-    {{ nav(help_href, t("Help")) }}
+    {% if not session.viewing %}{{ nav(help_href, t("Help")) }}{% endif %}
   </nav>{% endif %}
   <div class="top-end">
     {% if multi %}{{ sides() }}{% endif %}

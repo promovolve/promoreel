@@ -866,6 +866,7 @@ async def test_staff_view_an_organisation_read_only_and_every_view_is_kept(
         assert "You are viewing Demo Foods as its admin sees it." in home
         # signing out here would sign out the staff member, not the organisation looked at
         assert 'action="/logout"' not in home
+        assert 'href="/help' not in home  # the organisation's help, not staff's
         assert 'action="/view/end"' in home
         assert (await http.get("/wallet")).status_code == 200  # the advertiser's own pages
         # which ads there are, not how one is made: no way into the editor
