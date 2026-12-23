@@ -108,6 +108,15 @@ DESIGN_STRINGS = {
     "notSaved": "Not saved yet",
     "versionAt": "Bookable version: {time}",
     "versionBehind": "Bookings play the version of {time} (later changes aren't in it)",
+    "keepTitle": "Save as a template",
+    "keepNote": (
+        "Everyone in your organisation can start from it."
+        " Dates and deadlines go into the next creative as they are."
+    ),
+    "keepName": "Template name",
+    "keepSave": "Save",
+    "keepDelete": "Delete “{name}”? What was made from it stays as it is.",
+    "keepDeleteIt": "Delete",
 }
 # An owner's ad goes on its own screens, not to booking.
 OWNER_STRINGS = {
@@ -130,6 +139,10 @@ OWNER_STRINGS = {
     "dropCuelay": "Open saved videos from the Videos page.",
     "unopenable": "This video's project couldn't be opened, so it wasn't changed.",
     "toAds": "Back to your videos",
+    "keepNote": (
+        "Everyone in your organisation can start from it."
+        " Dates and deadlines go into the next video as they are."
+    ),
 }
 
 

@@ -25,7 +25,7 @@ let respond: ((url: string) => Response | undefined) | undefined;
 function mount(side?: string, text = project) {
   const calls: { method: string; url: string; body: any }[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
-    calls.push({ method: init.method ?? 'GET', url, body: JSON.parse(String(init.body)) });
+    calls.push({ method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined });
     const own = respond?.(url);
     if (own) return own;
     if (url.endsWith('/versions') && failVersions > 0 && failVersions--) return new Response(null, { status: 503 });
@@ -500,4 +500,80 @@ test('both sides\' editors say 広告 in Japanese', () => {
   } finally {
     document.documentElement.lang = '';
   }
+});
+
+/** The editor's own handlers for kept templates, as Cuelay calls them. */
+const KEPT = { id: 't1', name: '昼', project: '{}' };
+const button = (dialog: HTMLElement, text: string) => [...dialog.querySelectorAll('button')].find(b => b.textContent === text)!;
+
+test('a slide show is kept under a name', async () => {
+  const { dialog, savedTemplates, calls } = mount();
+  respond = () => new Response(JSON.stringify(KEPT), { status: 201 });
+  const done = savedTemplates.save('{"p":1}');
+  const name = dialog.querySelector<HTMLInputElement>('input')!, save = button(dialog, 'keepSave');
+  expect(document.activeElement).toBe(name);
+  expect(save.disabled).toBe(true);
+  name.value = ' ';
+  name.dispatchEvent(new Event('input'));
+  dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true })); // Enter
+  expect(calls).toEqual([]);
+  name.value = ' 夜のおすすめ ';
+  name.dispatchEvent(new Event('input'));
+  expect(save.disabled).toBe(false);
+  dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true })); // twice, sent once
+  await done;
+  expect(dialog.open).toBe(false);
+  expect(calls).toEqual([{ method: 'POST', url: '/api/slide-templates', body: { name: '夜のおすすめ', project: '{"p":1}' } }]);
+});
+
+test('a refusal is said and the name stays', async () => {
+  const { dialog, savedTemplates } = mount();
+  const answers = [() => new Response(JSON.stringify({ error: 'full' }), { status: 409 }), () => new Response(null, { status: 401 }), () => { throw new TypeError('Failed to fetch'); }];
+  respond = () => answers.shift()!();
+  void savedTemplates.save('{}');
+  const name = dialog.querySelector<HTMLInputElement>('input')!;
+  name.value = '夜';
+  name.dispatchEvent(new Event('input'));
+  for (const said of ['full', 'signedOut', 'offline']) {
+    button(dialog, 'keepSave').click();
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(dialog.querySelector('[role="alert"]')!.textContent).toBe(said));
+    expect([dialog.open, name.value, button(dialog, 'keepSave').disabled]).toEqual([true, '夜', false]);
+  }
+});
+
+test('deleting one asks first', async () => {
+  const { dialog, savedTemplates, calls } = mount();
+  let gone = savedTemplates.remove(KEPT);
+  expect(document.activeElement).toBe(button(dialog, 'cancel'));
+  button(dialog, 'cancel').click();
+  expect(await gone).toBe(false);
+  expect(calls).toEqual([]);
+  for (const status of [204, 404]) { // 404: someone else deleted it
+    respond = () => new Response(null, { status });
+    gone = savedTemplates.remove(KEPT);
+    button(dialog, 'keepDeleteIt').click();
+    expect(await gone).toBe(true);
+    expect(dialog.open).toBe(false);
+  }
+  expect(calls.map(c => `${c.method} ${c.url}`)).toEqual(Array(2).fill('DELETE /api/slide-templates/t1'));
+});
+
+test('a delete that fails is said, and closing it then keeps the template', async () => {
+  const { dialog, savedTemplates } = mount();
+  respond = () => new Response(null, { status: 500 });
+  const gone = savedTemplates.remove(KEPT);
+  button(dialog, 'keepDeleteIt').click();
+  await vi.waitFor(() => expect(dialog.querySelector('[role="alert"]')!.textContent).toBe('refused'));
+  button(dialog, 'cancel').click();
+  expect(await gone).toBe(false);
+});
+
+test('the kept templates are the server\'s, and signed out says so', async () => {
+  const { savedTemplates } = mount();
+  respond = () => new Response(JSON.stringify({ items: [KEPT] }));
+  expect(await savedTemplates.list()).toEqual([KEPT]);
+  respond = () => new Response(null, { status: 401 });
+  await expect(savedTemplates.list()).rejects.toThrow('signedOut');
 });

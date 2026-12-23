@@ -416,6 +416,19 @@ JA: dict[str, str] = {
     "The template is too large to save (2 MB at most).": (
         "テンプレートが大きすぎて保存できません（最大2 MB）。"
     ),
+    "Save as a template": "テンプレートとして保存",
+    "Everyone in your organisation can start from it."
+    " Dates and deadlines go into the next creative as they are.": (
+        "組織の全員が使えます。日付や期限は、次の広告にもそのまま入ります。"
+    ),
+    "Everyone in your organisation can start from it."
+    " Dates and deadlines go into the next video as they are.": (
+        "組織の全員が使えます。日付や期限は、次の動画にもそのまま入ります。"
+    ),
+    "Template name": "テンプレート名",
+    "Delete “{name}”? What was made from it stays as it is.": (
+        "「{name}」を削除しますか？これから作ったものはそのまま残ります。"
+    ),
     "The template could not be saved.": "テンプレートを保存できませんでした。",
     "Give the template a name (100 characters at most).": (
         "テンプレートに名前を付けてください（100文字まで）。"

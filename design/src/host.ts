@@ -1,6 +1,6 @@
 // The plugin: Cuelay's editor on Promoreel's /design/{id}. Save (and autosave) goes to the ad; "Ready to book"
 // ("Put on screens" for an owner) saves, then freezes the ad as a version. Videos and images come from the advertiser's library. Its own strings come from the page, in the advertiser's language.
-import { mountApp } from '../../../cuelay/src/editor/app';
+import { mountApp, type SavedTemplate } from '../../../cuelay/src/editor/app';
 import { emptyProject, parseProject, serializeProject } from '../../../cuelay/src/project/project';
 import { freeze } from './freeze';
 import { ADVERTISER_EN, JA, OWNER_EN } from './ja';
@@ -9,7 +9,7 @@ import { isExample, slideTemplates } from './templates';
 import { upload } from './upload';
 
 export type Strings = Record<
-  'ready' | 'readyNote' | 'kept' | 'cancel' | 'untitled' | 'nameHint' | 'nameLabel' | 'shownFor' | 'posterAt' | 'toCheck' | 'stillFirst' | 'coversAll' | 'madeTitle' | 'signedOut' | 'signInTab' | 'textIs' | 'videoIs' | 'layerCount' | 'questionIs' | 'qrTo' | 'qrToAd' | 'qrNowhere' | 'retry' | 'refused' | 'offline' | 'fontFailed' | 'imageFailed' | 'badVideo' | 'badImage' | 'noVideo' | 'saving' | 'uploading' | 'making' | 'done' | 'already' | 'next' | 'failed' | 'close' | 'signIn' | 'dropCuelay' | 'unopenable' | 'toAds' | 'videos' | 'images' | 'uploadVideo' | 'uploadImage' | 'uploadingFile' | 'more' | 'empty' | 'remove' | 'removeSure' | 'autoSavedAt' | 'autosaving' | 'unsaved' | 'notSaved' | 'versionAt' | 'versionBehind' | 'newVersion',
+  'ready' | 'readyNote' | 'kept' | 'cancel' | 'untitled' | 'nameHint' | 'nameLabel' | 'shownFor' | 'posterAt' | 'toCheck' | 'stillFirst' | 'coversAll' | 'madeTitle' | 'signedOut' | 'signInTab' | 'textIs' | 'videoIs' | 'layerCount' | 'questionIs' | 'qrTo' | 'qrToAd' | 'qrNowhere' | 'retry' | 'refused' | 'offline' | 'fontFailed' | 'imageFailed' | 'badVideo' | 'badImage' | 'noVideo' | 'saving' | 'uploading' | 'making' | 'done' | 'already' | 'next' | 'failed' | 'close' | 'signIn' | 'dropCuelay' | 'unopenable' | 'toAds' | 'videos' | 'images' | 'uploadVideo' | 'uploadImage' | 'uploadingFile' | 'more' | 'empty' | 'remove' | 'removeSure' | 'autoSavedAt' | 'autosaving' | 'unsaved' | 'notSaved' | 'versionAt' | 'versionBehind' | 'newVersion' | 'keepTitle' | 'keepNote' | 'keepName' | 'keepSave' | 'keepDelete' | 'keepDeleteIt',
   string
 >;
 /** `side` 'owner': a version goes on its own screens, so the dialog offers no booking. */
@@ -155,6 +155,13 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
   /** The save in flight (or the last one): a second Save waits for it. */
   let saving: Promise<void> = Promise.resolve();
 
+  /** Throws what the server said against it, in words. */
+  async function taken(r: Response): Promise<void> {
+    // Not a redirect to sign-in: the unsaved project would be lost.
+    if (r.status === 401) throw new Error(s.signedOut);
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || said(`HTTP ${r.status}`));
+  }
+
   /** Saves `project`, the text of the editor's state `at`. */
   async function put(name: string, project: string, at: unknown): Promise<void> {
     const key = JSON.stringify([name, project]);
@@ -164,9 +171,7 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, project }),
     });
-    // Not a redirect to sign-in: the unsaved project would be lost.
-    if (r.status === 401) throw new Error(s.signedOut);
-    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || said(`HTTP ${r.status}`));
+    await taken(r);
     last = key;
     saveFailed = false;
     savedAt = new Date();
@@ -217,6 +222,77 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
     if (className) e.className = className;
     return e;
   }
+
+  /** Asks in the dialog, with `field` a name to fill in; `go`'s button sends it. True once `send` is through,
+   * false when closed without; a failure is said and the dialog stays, with what was typed. */
+  function ask(title: string, go: string, send: (name: string) => Promise<void>, field?: { note: string; label: string }): Promise<boolean> {
+    const form = el('form'), yes = el('button', go, 'design-next'), no = el('button', s.cancel);
+    const name = el('input', '', 'design-name'), why = el('p');
+    let through = false;
+    no.type = 'button';
+    no.addEventListener('click', () => dialog.close());
+    why.setAttribute('role', 'alert');
+    name.maxLength = 100;
+    const ready = (): void => { yes.disabled = busy || (!!field && !name.value.trim()); no.disabled = busy; };
+    name.addEventListener('input', ready);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (busy || (field && !name.value.trim())) return;
+      busy = true;
+      ready();
+      why.textContent = '';
+      try {
+        await send(name.value.trim());
+        through = true;
+      } catch (x) {
+        why.textContent = failure(x);
+      } finally {
+        busy = false;
+        ready();
+      }
+      if (through) dialog.close();
+      else (field ? name : yes).focus(); // disabled while it was sent, the button lost it
+    });
+    const actions = el('p', '', 'design-actions');
+    actions.append(yes, no);
+    if (field) {
+      const label = el('label', '', 'design-field');
+      label.append(el('span', field.label), name);
+      form.append(el('p', field.note), label);
+    }
+    form.append(why, actions);
+    dialog.replaceChildren(el('h2', title), form);
+    ready();
+    open();
+    (field ? name : no).focus();
+    // after open()'s own listener: the editor takes focus again before the answer is acted on
+    return new Promise(resolve => dialog.addEventListener('close', () => resolve(through), { once: true }));
+  }
+
+  /** The organisation's own templates, for Cuelay's picker. */
+  const KEPT = '/api/slide-templates';
+  const savedTemplates = {
+    async list(): Promise<SavedTemplate[]> {
+      try {
+        const r = await fetchFn(KEPT);
+        await taken(r);
+        return (await r.json()).items;
+      } catch (e) {
+        throw new Error(failure(e));
+      }
+    },
+    async save(project: string): Promise<void> {
+      await ask(s.keepTitle, s.keepSave, async name => taken(await fetchFn(KEPT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, project }),
+      })), { note: s.keepNote, label: s.keepName });
+    },
+    remove: (t: SavedTemplate): Promise<boolean> => ask(s.keepDelete.replace('{name}', () => t.name), s.keepDeleteIt, async () => {
+      const r = await fetchFn(`${KEPT}/${t.id}`, { method: 'DELETE' });
+      if (r.status !== 404) await taken(r); // 404: someone else deleted it
+    }),
+  };
 
   /** Shows a message with a Close button. */
   function tell(...lines: string[]): void {
@@ -418,6 +494,7 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
     takeFile: addToLibrary({ fetch: fetchFn, strings: s }),
     uploadVideo,
     templates: slideTemplates(document.documentElement.lang === 'ja'),
+    savedTemplates,
     save,
     autosave: AUTOSAVE_MS, // the draft saves itself a moment after each edit (a save makes no version)
     exportTo: {
@@ -447,5 +524,5 @@ export function host(root: HTMLElement, data: Data, fetchFn: typeof fetch = (...
     try { e.target?.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: e.dataTransfer })); } catch { /* only the highlight */ }
   }, true);
 
-  return { app, dialog, ready, uploadVideo };
+  return { app, dialog, ready, uploadVideo, savedTemplates };
 }
