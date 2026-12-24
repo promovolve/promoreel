@@ -34,11 +34,11 @@ JA = {
         "デモ用のお店です。クーポンは実際のお店では使えません。"
     ),
     "Scan the QR code on the screen to get a coupon.": (
-        "画面のQRコードを読み取ると、クーポンがもらえます。"
+        "スクリーンのQRコードを読み取ると、クーポンがもらえます。"
     ),
     "See the product →": "商品を見る →",
     "This code can't be used any more. Scan the code on the screen again.": (
-        "このコードは使えなくなりました。画面のQRコードをもう一度読み取ってください。"
+        "このコードは使えなくなりました。スクリーンのQRコードをもう一度読み取ってください。"
     ),
     "The shop can't be reached right now. Try again in a minute.": (
         "ただいまつながりません。少し待ってから、もう一度お試しください。"

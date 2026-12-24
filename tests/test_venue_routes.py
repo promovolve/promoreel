@@ -56,7 +56,7 @@ async def test_a_venue_with_screens_is_not_deleted(
     await login(pool, ui_at, await _user(pool, "r@example.com"))
     ui_at.headers["Accept-Language"] = "ja"
     r = await ui_at.post(f"/settings/venues/{s.id}/delete")
-    assert r.status_code == 400 and "この設置場所には画面があります: Test。" in r.text
+    assert r.status_code == 400 and "この設置場所にはスクリーンがあります: Test。" in r.text
     assert await _names(pool, m.owner.id) == [s.name]
 
 

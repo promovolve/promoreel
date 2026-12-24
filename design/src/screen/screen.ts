@@ -188,7 +188,7 @@ function flash(): void {
 }
 for (const e of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(e, flash);
 
-// The operator's and the owner's messages: over everything with the ads stopped, or in a strip under them.
+// The operator's and the owner's messages: over everything with the ads stopped, or in an L beside and under them.
 const over = document.getElementById('message-full') as HTMLElement;
 const strip = document.getElementById('message-strip') as HTMLElement;
 let messages: Message[] = [];

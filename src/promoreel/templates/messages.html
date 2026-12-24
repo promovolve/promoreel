@@ -5,7 +5,7 @@
 {% block title %}{{ t("Messages") }} · {{ site }}{% endblock %}
 {#- how long, in the words of its choice -#}
 {% macro long(n) %}{% if n < 60 %}{{ t("{n} minutes").format(n=n) }}{% elif n == 60 %}{{ t("1 hour") }}{% else %}{{ t("{n} hours").format(n=n // 60) }}{% endif %}{% endmacro %}
-{% macro way(full) %}{{ t("Full screen, ads stop") if full else t("Strip at the bottom, ads continue") }}{% endmacro %}
+{% macro way(full) %}{{ t("Full screen, ads stop") if full else t("L-shaped band, ads continue") }}{% endmacro %}
 {#- what is up: the text, where and how, until when -#}
 {% macro shown(m, where) %}<p class="said">{{ m.text }}</p>
 <p class="quiet">{{ bulletin_word(m.kind) }} · {{ where }} · {{ way(m.full) }} · {{ t("Until {time}").format(time=(m.ends_at|local).strftime("%m/%d %H:%M")) }}</p>{% endmacro %}

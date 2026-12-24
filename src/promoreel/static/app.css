@@ -217,7 +217,7 @@ textarea { min-height: 5rem; resize: vertical; }
 .kinds label:has(:checked) { outline: 3px solid var(--fg); outline-offset: 2px; }
 message-preview { display: block; position: relative; aspect-ratio: 16 / 9; margin-bottom: 1rem; container-type: size; background: #000; }  /* the TV, as the message will look on it */
 message-preview .bulletins { position: absolute; inset: 0; }
-message-preview .bulletins.low { top: auto; height: 18cqh; }
+message-preview .bulletins.low { --strip: 18cqh; --side: calc(100cqw - 82cqh * 16 / 9); }
 /* The place's timetable: a week of hour cells, a palette of kinds to paint on it; wider than the page's column,
    never wider than the window. A tablet: the week on top, the palette and the preview under it, side by side. */
 .timetable { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start;  }
@@ -405,6 +405,8 @@ form.settings { display: grid; gap: .35rem; }
 form.settings label { margin: 1rem 0 0; }
 form.settings input, form.settings textarea { margin: 0; }
 form.settings small { opacity: .8; }
+form.settings .check:has(.poster) { display: flex; align-items: center; gap: .75rem; }
+form.settings .poster { width: 6rem; flex: none; }
 form.settings button { justify-self: start; margin-top: 1rem; }
 @media (min-width: 56rem) {
   .deals { table-layout: fixed; }

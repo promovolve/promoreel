@@ -1,4 +1,4 @@
-// When a screen had no connection and what it played meanwhile, kept until Promoreel confirms it: the 画面 tab shows
+// When a screen had no connection and what it played meanwhile, kept until Promoreel confirms it: the スクリーン tab shows
 // them. An open period's end moves on with each touch, so one a power cut left open ends where it was last seen.
 import { retime, type Stamp } from './clock';
 import type { Kind } from './saved';

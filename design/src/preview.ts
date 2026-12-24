@@ -1,4 +1,4 @@
-// <message-preview kind full by at>text</message-preview>: a message as a TV will show it (画面メッセージ's confirm step).
+// <message-preview kind full by at>text</message-preview>: a message as a TV will show it (スクリーンメッセージ's confirm step).
 import type { Bulletin } from './screen/messages';
 import { drawBulletins, FULL, STRIP } from './screen/bulletin';
 

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/alert.html" import alert %}
+{% from "_items.html" import poster with context %}
 {% block title %}{{ t("Site") }} · {{ site }}{% endblock %}
 {% block main %}
 <h1>{{ t("Site") }}</h1>
@@ -15,9 +16,9 @@
 </form>
 <h2>{{ t("Sample for empty screens") }}</h2>
 <form method="post" action="/op/site/sample" class="settings">
-  <small>{{ t("Plays on a screen with nothing else to play.") }}</small>
-  {% for id, name, on in sample %}
-  <label class="check"><input type="checkbox" name="ad" value="{{ id }}"{% if on %} checked{% endif %}> {{ name }}</label>
+  <small>{{ t("Plays on owners' screens that have nothing else to play. Only your own organisation's ads can be chosen.") }}</small>
+  {% for id, name, on, video in sample %}
+  <label class="check"><input type="checkbox" name="ad" value="{{ id }}"{% if on %} checked{% endif %}> {{ poster(media_url(video)) }} {{ name }}</label>
   {% endfor %}
   <button>{{ t("Save") }}</button>
 </form>

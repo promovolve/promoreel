@@ -1,4 +1,5 @@
 import hashlib
+from html import unescape
 from pathlib import Path
 
 import httpx
@@ -101,7 +102,9 @@ async def test_the_operator_picks_the_sample(pool: AsyncConnectionPool, ui_at: h
     async with pool.connection() as conn:
         theirs = await _ad(conn, other, 5, "Theirs")
     page = (await ui_at.get("/op/site")).text
-    assert "Sample for empty screens" in page and "Plays on a screen with nothing else to play." in page and "Theirs" not in page
+    assert "Sample for empty screens" in page and "Theirs" not in page
+    assert "Plays on owners' screens" in unescape(page)
+    assert page.count('<video class="poster"') == 2  # two ads of one name can be told apart
     assert page.index("Alpha") < page.index("Bravo")
     r = await ui_at.post("/op/site/sample", data={"ad": [str(b), str(theirs), "junk"]})
     assert (r.status_code, r.headers["location"]) == (303, "/op/site")

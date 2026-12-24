@@ -108,7 +108,7 @@ JA: dict[str, str] = {
         " the saved card, screens and the QR-scan key are removed."
     ): (
         "14 日以上たち、未完了のものがなくなると退会が完了します。サインイン、氏名とメール、"
-        "登録カード、画面、QR スキャンのキーは削除されます。"
+        "登録カード、スクリーン、QR スキャンのキーは削除されます。"
     ),
     "IOs, charges, payouts and reports are kept for 7 years.": (
         "広告掲載申込、請求、入金、レポートは 7 年間保存されます。"
@@ -167,7 +167,7 @@ JA: dict[str, str] = {
     # playlist.PlaylistError
     "No such slot.": "その配信面はありません。",
     "No such item.": "その項目はありません。",
-    "Press Put on screens in the video's editor first.": "先に編集画面で「画面に出す」を押してください。",  # noqa: E501
+    "Press Put on screens in the video's editor first.": "先に編集画面で「スクリーンに出す」を押してください。",  # noqa: E501
     "An ad is at most 30 seconds.": "広告は30秒までです。",
     "Choose one of your videos.": "ご自身の広告を選んでください。",
     # market.MoneyError
@@ -252,7 +252,7 @@ JA: dict[str, str] = {
     "This slot has ended.": "この配信面は終了しています。",
     "End this slot": "この配信面を終了する",
     "End this slot? It leaves booking and your list, and its screens are unpaired. It can't be undone.": (  # noqa: E501
-        "この配信面を終了しますか？予約と一覧から外れ、画面の接続は解除されます。元に戻せません。"
+        "この配信面を終了しますか？予約と一覧から外れ、スクリーンの接続は解除されます。元に戻せません。"
     ),
     "It's in an application. Remove it there first.": (
         "申込書に入っています。先に申込書から外してください。"
@@ -268,7 +268,7 @@ JA: dict[str, str] = {
     ),
     "Ready for screens": "配信可能",
     "No video yet": "動画なし",
-    "A creative is a video with layers on it, such as a QR code or a question. Once it is ready to book, you can offer it to an owner's screens and web pages.": "広告は、QRコードや質問などのレイヤーを重ねた動画です。予約できる状態にすると、オーナーの画面やWebページへの広告掲載を申し込めます。",  # noqa: E501
+    "A creative is a video with layers on it, such as a QR code or a question. Once it is ready to book, you can offer it to an owner's screens and web pages.": "広告は、QRコードや質問などのレイヤーを重ねた動画です。予約できる状態にすると、オーナーが管理するスクリーンやWebページへの広告掲載を申し込めます。",  # noqa: E501
     (
         "A video here can carry layers, such as a QR code or a question. "
         "Once it is ready, you can put it in your own slots' playlists."
@@ -357,7 +357,7 @@ JA: dict[str, str] = {
     "You can't remove yourself.": "自分自身を削除することはできません。",
     # integration
     "Integration": "連携",
-    "Connect your member app: a member who scans one of your screens lands on your scan page, signed in, and gets the advertiser's coupon.": "会員アプリと連携します。画面をスキャンした会員は、ログインした状態でスキャンページに移動し、広告主のクーポンを受け取れます。",  # noqa: E501
+    "Connect your member app: a member who scans one of your screens lands on your scan page, signed in, and gets the advertiser's coupon.": "会員アプリと連携します。スクリーンをスキャンした会員は、ログインした状態でスキャンページに移動し、広告主のクーポンを受け取れます。",  # noqa: E501
     "Scan page URL": "スキャンページのURL",
     "Currency": "通貨",
     "Turn on": "オンにする",
@@ -420,8 +420,11 @@ JA: dict[str, str] = {
         "会員がまだ使えるクーポン：{n}枚。オフにすると、利用を報告できなくなります。"
     ),
     "Site name": "サイト名",
-    "Sample for empty screens": "空の画面のサンプル",
-    "Plays on a screen with nothing else to play.": "ほかに流すものがない画面で流します。",
+    "Sample for empty screens": "空のスクリーンのサンプル",
+    "Plays on owners' screens that have nothing else to play. Only your own organisation's ads can"
+    " be chosen.": (
+        "オーナーが管理するスクリーンに流すものがないときに、代わりに流します。選べるのは自社の広告だけです。"
+    ),
     "Enter a name.": "名前を入力してください。",
     "Enter a site, like example.com.": "example.com のように、ウェブサイトのアドレスを入力してください。",
     "No such site.": "そのウェブサイトはありません。",
@@ -495,7 +498,7 @@ JA: dict[str, str] = {
     # the design page and its plugin
     "The design editor isn't built.": "デザインエディタがビルドされていません。",
     "Saves your changes, then makes a version that bookings play. Making it costs nothing and sends nothing to an owner.": "変更を保存してから、予約で流れるバージョンを作ります。作るだけでは費用はかからず、オーナーにも何も届きません。",  # noqa: E501
-    "Saves your changes, then makes a version that your screens play.": "変更を保存してから、あなたの画面で流れるバージョンを作ります。",  # noqa: E501
+    "Saves your changes, then makes a version that your screens play.": "変更を保存してから、あなたのスクリーンで流れるバージョンを作ります。",  # noqa: E501
     "Creative name": "広告名",
     "The ad at {time} s": "{time}秒の画面",
     "Text {name}: {text}": "テキスト「{name}」：{text}",
@@ -568,19 +571,19 @@ JA: dict[str, str] = {
     "This version was already made; you can book it.": (
         "このバージョンは作成済みです。予約できます。"
     ),
-    "Put on screens": "画面に出す",
+    "Put on screens": "スクリーンに出す",
     "Saved. Add it to a slot's playlist; where it already plays, the screens update.": (
-        "保存しました。配信面のプレイリストに追加してください。再生中の画面は更新されます。"
+        "保存しました。配信面のプレイリストに追加してください。再生中のスクリーンは更新されます。"
     ),
     "Pick the creative's video first.": "先に広告の動画を選んでください。",
     "Your videos": "動画ライブラリ",
     "Your images": "画像ライブラリ",
     "Untitled": "無題の広告",
     "Untitled video": "無題の広告",
-    "Put changes on screens": "変更を画面に出す",
+    "Put changes on screens": "変更をスクリーンに出す",
     "Newest version: {time}": "最新のバージョン：{time}",
     "Screens play the version of {time} (later changes aren't in it)": (
-        "画面では {time} のバージョンが流れています（その後の変更は入っていません）"
+        "スクリーンでは {time} のバージョンが流れています（その後の変更は入っていません）"
     ),
     "Changed, not on screens yet": "未反映の変更あり",
     "Upload a video…": "動画をアップロード…",
@@ -593,7 +596,7 @@ JA: dict[str, str] = {
         "画像とフォントをアップロードしています：{total}件中{done}件…"
     ),
     "Making the version…": "バージョンを作成しています…",
-    "This is already on your screens: nothing in the video changed.": "この内容はもう画面に出ています。広告に変わりはありません。",  # noqa: E501
+    "This is already on your screens: nothing in the video changed.": "この内容はもうスクリーンに出ています。広告に変わりはありません。",  # noqa: E501
     "This version couldn't be made:": "このバージョンを作成できませんでした：",
     "Close": "閉じる",
     "Open saved creatives from the Creatives page.": "保存した広告は広告ページから開いてください。",
@@ -644,9 +647,9 @@ JA: dict[str, str] = {
     "Create": "作成",
     "Save": "保存",
     "Notices": "お知らせ",
-    "Messages": "画面メッセージ",
-    "Shows on screens only, not on web pages.": "画面だけに表示されます。Webページには出ません。",
-    "Send a message to screens": "画面にメッセージを出す",
+    "Messages": "スクリーンメッセージ",
+    "Shows on screens only, not on web pages.": "スクリーンだけに表示されます。Webページには出ません。",
+    "Send a message to screens": "スクリーンにメッセージを出す",
     "Enter the message.": "メッセージを入力してください。",
     "Type of message": "メッセージの種類",
     "Choose the type of message.": "メッセージの種類を選んでください。",
@@ -663,18 +666,18 @@ JA: dict[str, str] = {
     "1 hour": "1時間",
     "{n} hours": "{n}時間",
     "Full screen, ads stop": "全画面（広告は止まります）",
-    "Strip at the bottom, ads continue": "画面下の帯（広告は続きます）",
+    "L-shaped band, ads continue": "L字の帯（広告は続きます）",
     "Until {time}": "{time}まで",
     "From the operator": "運営者から",
-    "Every screen": "すべての画面",
+    "Every screen": "すべてのスクリーン",
     "Received by {n} of {m} screens": "{m}台中{n}台が受信",
     "Not yet:": "未受信：",
     "and {n} more": "ほか{n}台",
     "Sent by {who}, {time}": "送信：{who}、{time}",
     "Take down": "表示を終える",
-    "Show on {n} connected screens?": "接続中の画面{n}台に表示しますか？",
+    "Show on {n} connected screens?": "接続中のスクリーン{n}台に表示しますか？",
     "Ads stop.": "広告は止まります。",
-    "Ads stop on every owner's screens.": "すべてのオーナーの画面で広告が止まります。",
+    "Ads stop on every owner's screens.": "どのオーナーが管理するスクリーンでも広告が止まります。",
     "Send message": "送信",
     "Where": "場所",
     "Choose": "選択",
@@ -696,8 +699,8 @@ JA: dict[str, str] = {
     ),
     "Weather": "天気",
     "Choose a widget.": "ウィジェットを選んでください。",
-    "Widgets are for screens.": "画面の配信面だけで使えます。",
-    "Needs a screen whose venue has a prefecture.": "画面の設置場所（都道府県）が必要です",
+    "Widgets are for screens.": "スクリーンの配信面だけで使えます。",
+    "Needs a screen whose venue has a prefecture.": "スクリーンの設置場所（都道府県）が必要です",
     "Needs a news feed in Settings.": "設定でニュースのフィードが必要です",
     "That board isn't one of yours.": "この掲示板は見つかりません。",
     "Venues": "設置場所",
@@ -718,7 +721,7 @@ JA: dict[str, str] = {
     "Remove the photo": "写真を外す",
     "Delete venue": "設置場所を削除",
     "Advertisers do not see this venue: no slot on sale is in it.": "販売中の配信面が入っていないため、広告主には表示されません。",  # noqa: E501
-    "Pair a screen here on a slot's Screens tab.": "配信面の「画面」タブで、ここに画面を追加してください。",  # noqa: E501
+    "Pair a screen here on a slot's Screens tab.": "配信面の「スクリーン」タブで、ここにスクリーンを追加してください。",  # noqa: E501
     "Find a slot": "配信面を探す",
     "All venues": "すべての設置場所",
     "Any": "すべて",
@@ -746,7 +749,7 @@ JA: dict[str, str] = {
     "An admin adds venues.": "設置場所は管理者が登録します。",
     "Where will ads show?": "広告をどこに表示しますか？",
     "Web pages": "Webページ",
-    "Screen slot": "画面の配信面",
+    "Screen slot": "スクリーンの配信面",
     "Operator's approval": "運営者の承認",
     "Pairing": "ペアリング",
     "Use web pages instead": "Webページにする",
@@ -756,13 +759,13 @@ JA: dict[str, str] = {
     "It shows a QR code and a code.": "QRコードとコードが表示されます。",
     "Scan the QR code with your phone, signed in to this account.": "このアカウントでサインインしたスマートフォンで、QRコードを読み取ります。",  # noqa: E501
     "No phone? Enter the TV's code here": "スマートフォンがなければ、テレビのコードをここで入力します",  # noqa: E501
-    "Your screen is connected.": "画面がつながりました。",
+    "Your screen is connected.": "スクリーンがつながりました。",
     "Your web slot is waiting for the operator's approval.": "Webページの配信面は運営者の承認待ちです。",  # noqa: E501
     "Go to home": "ホームへ",
-    "See your screen": "画面を見る",
-    "Screens are at this venue: {names}.": "この設置場所には画面があります: {names}。",
+    "See your screen": "スクリーンを見る",
+    "Screens are at this venue: {names}.": "この設置場所にはスクリーンがあります: {names}。",
     "None": "なし",
-    "Where your screens are. Advertisers browse venues to find slots; every field but the name is optional.": "画面のある場所です。広告主は設置場所から配信面を探します。名前以外は任意です。",  # noqa: E501
+    "Where your screens are. Advertisers browse venues to find slots; every field but the name is optional.": "スクリーンのある場所です。広告主は設置場所から配信面を探します。名前以外は任意です。",  # noqa: E501
     "A venue needs a name.": "設置場所の名前を入力してください。",
     "Choose a prefecture.": "都道府県を選んでください。",
     "Choose a venue type.": "種類を選んでください。",
@@ -789,8 +792,8 @@ JA: dict[str, str] = {
     "Paste this where this slot should appear on your page.": (
         "この配信面を表示したい場所にこれを貼り付けてください。"
     ),
-    "Screens": "画面",
-    "Screen": "画面",
+    "Screens": "スクリーン",
+    "Screen": "スクリーン",
     "Last address": "最後の接続元アドレス",
     "Allowed addresses": "許可するアドレス",
     "Any address may connect.": "どのアドレスからでも接続できます。",
@@ -804,14 +807,14 @@ JA: dict[str, str] = {
     "Enter an address or a range, like 203.0.113.24 or 203.0.113.0/24.": (
         "アドレスまたは範囲を入力してください（例: 203.0.113.24、203.0.113.0/24）。"
     ),
-    "No such screen.": "その画面はありません。",
-    "Changes to screen addresses": "画面の許可アドレスの変更",
+    "No such screen.": "そのスクリーンはありません。",
+    "Changes to screen addresses": "スクリーンの許可アドレスの変更",
     "Change": "変更",
     "By": "変更者",
     "Allowed": "許可",
     "Removed": "削除",
     "No changes yet.": "変更はまだありません。",
-    "No screens yet.": "画面はまだありません。",
+    "No screens yet.": "スクリーンはまだありません。",
     "Paired": "ペアリング日時",
     "Last seen": "最終接続",
     "Never": "まだなし",
@@ -821,13 +824,13 @@ JA: dict[str, str] = {
     "played the saved list": "保存したリストで再生",
     "own videos only": "自分の広告のみ",
     "nothing to play": "再生なし",
-    "New screen": "新しい画面",
-    "Give the screen a name.": "画面に名前を付けてください。",
+    "New screen": "新しいスクリーン",
+    "Give the screen a name.": "スクリーンに名前を付けてください。",
     "Pair a new device": "端末を替える",
-    "Waiting for the screen to connect.": "画面の接続を待っています。",
-    "Waiting for the screen…": "画面を待っています…",
+    "Waiting for the screen to connect.": "スクリーンの接続を待っています。",
+    "Waiting for the screen…": "スクリーンを待っています…",
     "The screen didn't connect. Check it is on and shows a code, then scan again.": (
-        "画面に接続できませんでした。電源が入りコードが表示されているか確認して、もう一度読み取ってください。"
+        "スクリーンに接続できませんでした。電源が入りコードが表示されているか確認して、もう一度読み取ってください。"
     ),
     "That code is not valid. Check it and try again.": (
         "コードが正しくありません。確認してもう一度入力してください。"
@@ -846,11 +849,11 @@ JA: dict[str, str] = {
     "{slot} · Waiting for the operator's approval": "{slot} · 運営者の承認待ちです",
     "{slot} · Not approved": "{slot} · 承認されませんでした",
     "Disconnect": "接続を解除",
-    "Connect the screen showing {code}?": "{code} と表示されている画面を接続しますか？",
+    "Connect the screen showing {code}?": "{code} と表示されているスクリーンを接続しますか？",
     "{name}: nothing to play": "{name}（再生するものはありません）",
     "Can't play here": "この場所では再生できません",
     "This screen isn't allowed on this network. Connect it to an allowed one, or ask the owner.": (
-        "この画面は、いまのネットワークでは許可されていません。許可されたネットワークにつなぐか、オーナーにお問い合わせください。"
+        "このスクリーンは、いまのネットワークでは許可されていません。許可されたネットワークにつなぐか、オーナーにお問い合わせください。"
     ),
     "Programme": "番組表",
     "Repeats every {s} s": "{s} 秒ごとに繰り返し",
@@ -909,14 +912,14 @@ JA: dict[str, str] = {
     "Move later": "後へ",
     "Nothing in the playlist yet.": "プレイリストはまだ空です。",
     "Make a video under Videos and press Put on screens in its editor; it can then be added here.": (  # noqa: E501
-        "「広告」で広告を作り、編集画面で「画面に出す」を押すと、ここに追加できます。"
+        "「広告」で広告を作り、編集画面で「スクリーンに出す」を押すと、ここに追加できます。"
     ),
-    "On the screen, open": "画面で開くアドレス:",
+    "On the screen, open": "スクリーンで開くアドレス:",
     "Scan with your phone, or enter this code on the slot's Screens tab.": (
-        "スマートフォンで読み取るか、配信面の「画面」タブでこのコードを入力してください。"
+        "スマートフォンで読み取るか、配信面の「スクリーン」タブでこのコードを入力してください。"
     ),
     "This browser can't run the screen. Open this address in a current browser such as Chrome, on a device plugged into the TV.": (  # noqa: E501
-        "このブラウザーでは画面を表示できません。テレビにつないだ端末の新しいChromeなどで、このアドレスを開いてください。"
+        "このブラウザーではスクリーンを表示できません。テレビにつないだ端末の新しいChromeなどで、このアドレスを開いてください。"
     ),
     "Offline": "オフライン",
     "This slot was not approved.": "この配信面は承認されていません。",
@@ -949,15 +952,15 @@ JA: dict[str, str] = {
     ),
     "Your playlist has nothing to play yet.": "プレイリストに流せるものがまだありません。",
     "Your playlist has nothing to play yet, so the screen shows the sample.": (
-        "プレイリストに流せるものがまだないため、画面にはサンプルが流れます。"
+        "プレイリストに流せるものがまだないため、スクリーンにはサンプルが流れます。"
     ),
     "Sold until {day}. Until then, ads can't go back to playing less often once you save.": (
         "{day}まで販売済みです。それまでは、保存したあとで広告の再生回数を減らすことはできません。"
     ),
-    "How the screen is shared": "画面の分け方",
+    "How the screen is shared": "スクリーンの分け方",
     "Yours plays after every 1 to 4 ads.": "あなたの番組は広告1〜4本ごとに流れます。",
     "Set at least one price.": "料金を1つ以上設定してください。",
-    "Choose Screen or Web page.": "「画面」か「Webページ」を選んでください。",
+    "Choose Screen or Web page.": "「スクリーン」か「Webページ」を選んでください。",
     "Web page": "Webページ",
     "Type": "掲載先",
     "Change type": "掲載先を変更",
@@ -967,16 +970,16 @@ JA: dict[str, str] = {
     "This slot's type is locked while a day of its sales waits to settle.": (
         "精算を待っている日がある間は、この配信面の掲載先を変更できません。"
     ),
-    "Remove its screens first.": "先に画面を削除してください。",
-    "Only a screen slot can pair screens.": "画面をペアリングできるのは、掲載先が画面の配信面だけです。",  # noqa: E501
+    "Remove its screens first.": "先にスクリーンを削除してください。",
+    "Only a screen slot can pair screens.": "スクリーンをペアリングできるのは、掲載先がスクリーンの配信面だけです。",  # noqa: E501
     "Enter a positive amount.": "0より大きい金額を入力してください。",
     # ios: the advertiser's pages
     "Book": "予約する",
     "IOs": "掲載申込",
     "Book a slot": "配信面を予約",
     "Search": "検索",
-    "Find a screen by the ID it shows": "画面に出ているIDで探す",
-    "No screen has that ID.": "そのIDの画面はありません。",
+    "Find a screen by the ID it shows": "スクリーンに出ているIDで探す",
+    "No screen has that ID.": "そのIDのスクリーンはありません。",
     "First day": "開始日",
     "Length": "期間の単位",
     "Count": "数",
@@ -1115,13 +1118,13 @@ JA: dict[str, str] = {
     "This booking came from an IO: cancel it on the operator's IOs page.": "この予約は広告掲載申込から作られました。運営者の広告掲載申込ページで取り消してください。",  # noqa: E501
     "{slot} isn't for sale any more (line {n}).": "{slot} は販売停止中です（明細{n}）。",
     "{slot} has no screens paired (line {n}).": (
-        "{slot} にはペアリングされた画面がありません（明細{n}）。"
+        "{slot} にはペアリングされたスクリーンがありません（明細{n}）。"
     ),
     "{slot} has no verified website (line {n}).": (
         "{slot} には確認済みのウェブサイトがありません（明細{n}）。"
     ),
     "{slot} has {have} of {need} screens paired (line {n}). Pair them, then accept.": (
-        "{slot} のペアリングされた画面は {need} 台中 {have} 台です（明細{n}）。"
+        "{slot} のペアリングされたスクリーンは {need} 台中 {have} 台です（明細{n}）。"
         "ペアリングしてから承認してください。"
     ),
     "{n} screens": "{n} 台",
@@ -1304,7 +1307,7 @@ JA: dict[str, str] = {
         "Stripe の決済手数料が先に差し引かれます。"
     ),
     "Next 30 days": "今後30日",
-    "Screen count": "画面数",
+    "Screen count": "スクリーン数",
     "Fee": "手数料",
     "Cancel from": "取り消す日",
     "Dates": "日付",
@@ -1435,7 +1438,7 @@ JA: dict[str, str] = {
     "running": "掲載中",
     # delivery on the reports
     "Delivery": "配信実績",
-    "Screens delivering": "配信した画面",
+    "Screens delivering": "配信したスクリーン",
     "Under review": "確認中",
     "{n} plays arrived after the day was settled": "{n}件の再生が精算後に届きました",
     "Hours with traffic: {n} of {m}": "表示があった時間: {m}時間中{n}時間",
@@ -1451,7 +1454,7 @@ JA: dict[str, str] = {
     "Too old": "古すぎる",
     "Not booked that day": "その日の予約なし",
     "Outside its hours": "時間帯の外",
-    "Another screen's play or loop": "別の画面の再生またはループ",
+    "Another screen's play or loop": "別のスクリーンの再生またはループ",
     "Position not moving": "再生位置が進まない",
     "Decision": "回答",
     "1 day left": "あと1日",
@@ -1461,7 +1464,7 @@ JA: dict[str, str] = {
     "After that it is cancelled automatically and the advertiser is refunded.": "過ぎると自動で取り消され、広告主に返金されます。",  # noqa: E501
     "You receive": "受取額",
     "Total {total} − fee {pct}%": "総額 {total} − 手数料 {pct}%",
-    "Paid the day after each day airs. Screens pay automatically at 95% delivery or more; days below that are checked by the operator.": "放映した日ごとに翌日精算。画面は配信95%以上で自動、満たない日は運営者が確認します。",  # noqa: E501
+    "Paid the day after each day airs. Screens pay automatically at 95% delivery or more; days below that are checked by the operator.": "放映した日ごとに翌日精算。スクリーンは配信95%以上で自動、満たない日は運営者が確認します。",  # noqa: E501
     "Sells 1 position of {kind} on {slot}, {first} – {last}: {days}, {hours}.": "{slot} の {kind} を1広告主分、{first}〜{last}（{days}、{hours}）で販売します。",  # noqa: E501
     "This IO": "この広告掲載申込",
     "Sold to others": "他に販売済み",

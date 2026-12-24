@@ -20,13 +20,13 @@ function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
 }
 
 const KINDS = ['danger', 'caution', 'info'].map(k =>
-  `<template id="bulletin-${k}"><article class="bulletin ${k}"><div><b>${k}</b><small data-operator="Operator"></small></div><p class="words"></p></article></template>`).join('');
+  `<template id="bulletin-${k}"><article class="bulletin ${k}"><div class="top-line"><b>${k}</b><small data-operator="Operator"></small></div><p class="words"></p></article></template>`).join('');
 
 async function load(route: Route): Promise<void> {
   (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(`http://localhost/screen?market=${M}`);
   document.body.innerHTML = `<section id="pair" hidden><p id="code"></p><div id="qr"></div><output id="message"></output></section>
     <p id="idle" data-text="{name}" hidden></p><section id="away" hidden><small></small></section><p id="which" hidden></p><p id="offline" hidden></p>
-    <section id="message-full" hidden></section><section id="message-strip" hidden></section>${KINDS}
+    <section id="message-full" hidden></section><section id="message-strip" class="low" hidden></section>${KINDS}
     <p id="paired" hidden data-text="Connected to {org} · {slot}." data-waiting="{slot} · Waiting for the operator's approval" data-rejected="{slot} · Not approved"><span></span> <button>Disconnect</button></p>
     <cuelay-video></cuelay-video>`;
   vi.stubGlobal('fetch', vi.fn(route));
@@ -475,6 +475,16 @@ test('a strip leaves the ads playing, and makes room under them', async () => {
   expect([video() !== null, document.body.classList.contains('with-strip')]).toEqual([true, true]);
   await s.push([]);
   expect([strip().hidden, document.body.classList.contains('with-strip')]).toEqual([true, false]);
+});
+
+test("beside the ad, a strip's more serious message has its type; a full-screen one has no side", async () => {
+  const s = await online([sent({ kind: 'info', full: false }), sent({ id: 'm2', from: 'owner', kind: 'danger', text: 'Fire', full: false })]);
+  const side = () => strip().querySelector('.side')!;
+  expect([side().className, side().textContent, strip().children.length]).toEqual(['side danger-ground', 'danger', 3]);
+  await s.push([sent({ kind: 'info', full: false })]);
+  expect([side().className, said(strip())]).toEqual(['side info-ground', ['Quake']]);
+  await s.push([sent()]);
+  expect(over().querySelector('.side')).toBeNull();
 });
 
 test('a restart with no network shows a message it had, not one that has ended', async () => {

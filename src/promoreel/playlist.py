@@ -363,16 +363,18 @@ def _entry(
     }
 
 
-async def sample_ads(conn: AsyncConnection) -> list[tuple[UUID, str, bool]]:
-    """The house org's ads with a current version, by name: (id, name, in the sample)."""
+async def sample_ads(conn: AsyncConnection) -> list[tuple[UUID, str, bool, str]]:
+    """The house org's ads with a current version, by name: (id, name, in the sample, video)."""
     cur = await conn.execute(
-        """select a.id, a.name, s.ad_id is not null from ads a
+        """select a.id, a.name, s.ad_id is not null, c.video_url from ads a
            join orgs o on o.id = a.org_id and o.house
+           join ad_versions v on v.id = a.current_version
+           join creatives c on c.sha256 = v.creative
            left join sample_ads s on s.ad_id = a.id
            where a.current_version is not null and a.hidden_at is null
            order by a.name, a.created_at, a.id"""
     )
-    return [(r[0], r[1], r[2]) for r in await cur.fetchall()]
+    return [(r[0], r[1], r[2], r[3]) for r in await cur.fetchall()]
 
 
 async def set_sample(conn: AsyncConnection, ad_ids: Collection[UUID]) -> None:

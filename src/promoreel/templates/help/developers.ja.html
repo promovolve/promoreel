@@ -1,5 +1,5 @@
 {{ toc([("build", "開発するもの"), ("flow", "全体の流れ"), ("start", "はじめに"), ("scan", "会員がスキャンしたとき"), ("survey", "アンケート"), ("till", "レジでの利用"), ("errors", "エラー"), ("key", "キーの変更"), ("live", "公開前の確認")]) }}
-<p>画面、会員アプリ（または会員サイト）、レジをお持ちのオーナーの、開発担当者向けのガイドです。会員がオーナーの画面のQRコードをスキャンすると、貴社のサイトで広告主のクーポンを渡し、レジで使われたことを報告できます。</p>
+<p>スクリーン、会員アプリ（または会員サイト）、レジをお持ちのオーナーの、開発担当者向けのガイドです。オーナーが管理するスクリーンのQRコードを会員がスキャンすると、貴社のサイトで広告主のクーポンを渡し、レジで使われたことを報告できます。</p>
 <p>すべての呼び出し、項目、コードの仕様： <a href="/static/owner-api.json">owner-api.json</a> (OpenAPI 3.1)</p>
 
 <section id="build"><h2>開発するもの</h2>
@@ -24,7 +24,7 @@
 ]) }}
 <h3>会員がスキャンしたとき</h3>
 {{ sequence("会員がスキャンしたとき", ["会員のスマートフォン", site, "貴社のサーバー"], [
-  (0, 1, "画面のQRコードをスキャン"),
+  (0, 1, "スクリーンのQRコードをスキャン"),
   (1, 0, "スキャンページへ移動（?scan=ID）", "reply"),
   (0, 2, "スキャンページを開く（ログイン中）"),
   (2, 1, "POST /scans/{scan_id}/member"),
@@ -161,13 +161,13 @@ member = hmac.new(SECRET, str(member_id).encode(), hashlib.sha256).hexdigest()</
 <tr><td>400</td><td><code>bad_request</code></td><td>リクエストの本文を直してください</td></tr>
 <tr><td>400</td><td><code>bad_answers</code></td><td>質問をもう一度表示してください</td></tr>
 <tr><td>401</td><td><code>unknown_key</code></td><td>キーを確認してください</td></tr>
-<tr><td>404</td><td><code>no_such_scan</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>404</td><td><code>no_such_scan</code></td><td>スクリーンをもう一度スキャンするよう案内してください</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>URLを直してください</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>メソッドを直してください</td></tr>
-<tr><td>409</td><td><code>scan_claimed</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>409</td><td><code>scan_claimed</code></td><td>スクリーンをもう一度スキャンするよう案内してください</td></tr>
 <tr><td>409</td><td><code>scan_not_claimed</code></td><td>先に同じトークンでスキャンを会員に結びつけてください</td></tr>
 <tr><td>409</td><td><code>no_questions</code></td><td>このスキャンには回答を送らないでください</td></tr>
-<tr><td>410</td><td><code>scan_expired</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>410</td><td><code>scan_expired</code></td><td>スクリーンをもう一度スキャンするよう案内してください</td></tr>
 <tr><td>413</td><td><code>too_large</code></td><td>1 MiB以下にしてください</td></tr>
 <tr><td>429</td><td><code>too_many_requests</code></td><td><code>Retry-After</code>の秒数だけ待って再送してください。上限は1分間に1,200回です</td></tr>
 <tr><td>500</td><td><code>internal_error</code></td><td>時間をおいて再送してください</td></tr>

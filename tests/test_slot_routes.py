@@ -686,7 +686,7 @@ async def test_the_screen_page_is_open_to_anyone(db_url: str, schema: str, tmp_p
         # a code to claim, its QR, and where to claim it; nothing to type on the screen
         assert '<p id="code"></p>' in r.text and '<div id="qr"></div>' in r.text
         assert (
-            "スマートフォンで読み取るか、配信面の「画面」タブでこのコードを入力してください。"
+            "スマートフォンで読み取るか、配信面の「スクリーン」タブでこのコードを入力してください。"
             in r.text
         )
         assert "<input" not in r.text
@@ -1145,7 +1145,7 @@ async def test_the_slot_list_leads_with_what_is_sold(
     ui_at.headers["Accept-Language"] = "ja"
     page = (await ui_at.get("/slots")).text
     heads = re.findall(r'<th scope="col"[^>]*>(.+?)</th>', page)
-    assert heads == ["名前", "掲載先", "画面数", "今後30日", "承認待ち"]
+    assert heads == ["名前", "掲載先", "スクリーン数", "今後30日", "承認待ち"]
     price = '<span class="nowrap">{}</span>'.format
     assert f"Rush · 最大2広告主 · {price('¥1,000/日')} · {price('¥6,000/週')}" in page  # a page
     assert "Night · 1広告主のみ" in page
@@ -2239,7 +2239,7 @@ async def test_the_phone_shows_the_code_it_will_claim(
         shown = (await http.post("/screen/pair")).json()
         typed = shown["code"].replace("-", "").lower()  # however the link spells it
         for lang, line in (
-            ("ja", "<strong>{}</strong> と表示されている画面を接続しますか？"),
+            ("ja", "<strong>{}</strong> と表示されているスクリーンを接続しますか？"),
             ("en", "Connect the screen showing <strong>{}</strong>?"),
         ):
             http.headers["Accept-Language"] = lang

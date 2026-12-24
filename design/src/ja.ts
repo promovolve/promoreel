@@ -116,7 +116,7 @@ export const JA: Record<string, string> = {
   'Add a question': '質問を追加',
   'Add a question: a brand-lift card the viewer answers': '質問を追加: 視聴者が答えるブランドリフトのカード',
   'Add a marquee': '流れる文字を追加',
-  'Add a marquee: text that scrolls across': '流れる文字を追加: 画面を横に流れます',
+  'Add a marquee: text that scrolls across': '流れる文字を追加: スクリーンを横に流れます',
   'Add a QR code': 'QRコードを追加',
   'Add a QR code: scanning it opens the click-through': 'QRコードを追加: スキャンすると、リンク先が開きます',
   'Video': '動画',
@@ -290,7 +290,7 @@ export const JA: Record<string, string> = {
   'Video %': '動画 %',
   'Shrinks to': '寄せる角',
   'Takes (s)': '切り替え 秒',
-  "If the screen can't do it": 'この動きが使えない画面では',
+  "If the screen can't do it": 'この動きが使えないスクリーンでは',
   'Fallback': '代わりに', // reads on into its choice: 代わりに: 動画はそのままで、…
   'Layers shown with it': '一緒に表示するレイヤー',
   "None. Pick this event in a layer's Timing to show the layer with it.": 'ありません。レイヤーの「いつ出すか」でこの動きを選ぶと、一緒に表示されます。',

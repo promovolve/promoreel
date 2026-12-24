@@ -8,13 +8,15 @@
   <style>
     html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 16px system-ui, sans-serif; }
     /* The ad fills the screen, letterboxed to its own shape. */
-    cuelay-video { position: fixed; inset: 0 0 var(--strip, 0px); margin: auto; max-width: 100vw; max-height: calc(100vh - var(--strip, 0px)); aspect-ratio: 16 / 9; }
-    #stage { position: fixed; inset: 0 0 var(--strip, 0px); }  /* widgets, drawn over the ad's box */
-    /* A message from the operator or the owner: over everything with the ads stopped, or a strip the ads make room for. */
+    cuelay-video { position: fixed; inset: 0 0 var(--strip, 0px) var(--side, 0px); margin: auto; max-width: calc(100vw - var(--side, 0px)); max-height: calc(100vh - var(--strip, 0px)); aspect-ratio: 16 / 9; }
+    #stage { position: fixed; inset: 0 0 var(--strip, 0px) var(--side, 0px); }  /* widgets, drawn over the ad's box */
+    /* A message from the operator or the owner: over everything with the ads stopped, or an L the ads make room for:
+       its side is what a 16:9 ad over the strip leaves free, so no black shows. */
     .with-strip { --strip: 18vh; }
-    .with-strip.two { --strip: 28vh; }
+    .with-strip.two { --strip: 28vh; --n: 2; }
+    @media (min-aspect-ratio: 7 / 4) { .with-strip { --side: calc(100vw - (100vh - var(--strip)) * 16 / 9); } }
     #message-full, #message-strip { position: fixed; inset: 0; z-index: 2; }
-    #message-strip { top: auto; height: var(--strip); z-index: 1; }
+    #message-strip { z-index: 1; }
     /* Over the ad's box, which is as big as the screen even with nothing playing. */
     #pair, #idle { z-index: 1; position: fixed; inset: 0; margin: auto; height: max-content; text-align: center; }
     #pair { display: grid; justify-items: center; gap: 1rem; padding: 0 1rem; }
@@ -25,7 +27,7 @@
     #qr svg { display: block; width: 100%; height: 100%; }
     output { min-height: 1.5em; color: #f88; }
     /* Just paired: where it joined and a way out, over whatever plays, for a minute. Its slot not approved: that, until it is. */
-    #paired { z-index: 1; position: fixed; inset: auto 0 calc(2rem + var(--strip, 0px)); margin: 0 auto; width: max-content; max-width: 90vw; padding: .75rem 1.25rem; border-radius: 8px; background: rgb(0 0 0 / .8); font-size: 1.5rem; }
+    #paired { z-index: 1; position: fixed; inset: auto 0 calc(2rem + var(--strip, 0px)) var(--side, 0px); margin: 0 auto; width: max-content; max-width: calc(90vw - var(--side, 0px)); padding: .75rem 1.25rem; border-radius: 8px; background: rgb(0 0 0 / .8); font-size: 1.5rem; }
     #paired[hidden] { display: none; }
     #paired button { margin-left: 1rem; padding: .25rem .75rem; border: 1px solid #eee; border-radius: 6px; background: none; color: inherit; font: inherit; }
     #paired button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
