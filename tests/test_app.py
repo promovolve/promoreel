@@ -486,7 +486,7 @@ async def test_a_body_over_a_mebibyte_is_refused_but_uploads_have_their_own_cap(
     from promoreel.app import MAX_BODY  # noqa: PLC0415
 
     big = b"x" * (MAX_BODY + 1)
-    for path in ("/passkey/login/finish", "/owner/scans/x/member", "/screen/plays", "/login"):
+    for path in ("/passkey/login/finish", "/owner/v1/scans/x/member", "/screen/plays", "/login"):
         r = await ui_at.post(path, content=big, headers={"Content-Type": "application/json"})
         assert r.status_code == 413, path
 

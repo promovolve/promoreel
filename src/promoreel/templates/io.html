@@ -43,7 +43,11 @@
         <label>{{ t("Code") }}<input name="code" value="{{ fx.code }}"></label>
         <label>{{ t("Days valid") }}<input name="days" inputmode="numeric" value="{{ fx.days }}"></label>
       </div>
-      <p class="hint">{{ t("Optional. Only owners with the member integration issue coupons.") }}</p>
+      {% set had = {} %}{% for f in (offer.fields if offer else []) %}{% set _ = had.update({f.key: f.value}) %}{% endfor %}
+      {% for a in asked %}{% set at = "field:%s"|format(a.key) %}
+      <label>{{ a.name }}{% if a.required %} <small>{{ t("Required") }}</small>{% endif %}<input name="{{ at }}" value="{{ tried.get(at, "") if tried is not none else had.get(a.key, "") }}"{% if a.kind != "text" %} inputmode="numeric"{% endif %}></label>
+      {% endfor %}
+      <p class="hint">{% if asked %}{{ t("This owner's till needs the fields marked required, if you offer a coupon.") }}{% else %}{{ t("Optional. Only owners with the member integration issue coupons.") }}{% endif %}</p>
     </fieldset>
     <button class="plain">{{ t("Save") }}</button>
   </form>

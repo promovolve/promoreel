@@ -21,6 +21,7 @@ from promoreel.integrations import (
     create_integration,
     org_integration,
     rotate_key,
+    stop_old_key,
     set_scan_page,
     turn_off_integration,
     turn_on_integration,
@@ -45,11 +46,20 @@ async def test_owner_key_authenticates(pool: AsyncConnectionPool) -> None:
         assert row and key not in row[0]
 
 
-async def test_owner_needs_an_http_scan_page(pool: AsyncConnectionPool) -> None:
+async def test_the_scan_page_is_https_except_on_a_local_network(pool: AsyncConnectionPool) -> None:
     async with pool.connection() as conn:
-        for page in ("javascript:alert(1)", "", "https://shop.example/scan#top"):
+        for page in (
+            "javascript:alert(1)", "", "https://shop.example/scan#top", "https://",
+            "http://shop.example/scan", "http://8.8.8.8/scan", "http://localhost.evil.example/",
+            "https://shop.example/a b", "https://shop.example/\x00", "https://[bad/",
+        ):  # fmt: skip
             with pytest.raises(IntegrationError):
                 await create_integration(conn, "Maruetsu", page)
+        for page in (
+            "http://localhost:8142/scan", "http://127.0.0.1/s", "http://[::1]:8142/s",
+            "http://192.168.1.20:8142/scan",  # a phone on the developer's own network
+        ):  # fmt: skip
+            await create_integration(conn, "Maruetsu", page)
         with pytest.raises(IntegrationError):
             await create_integration(conn, "  ", "https://shop.example/scan")
 
@@ -179,8 +189,26 @@ async def test_rotate_key(pool: AsyncConnectionPool) -> None:
         org = await _org(conn)
         r, old = await turn_on_integration(conn, org, PAGE)
         new = await rotate_key(conn, r.id)
-        assert await authenticate_integration(conn, old) is None
         assert await authenticate_integration(conn, new) == r
+        assert await authenticate_integration(conn, old) == r  # for a day, to change it over
+        on = await org_integration(conn, org.id)
+        assert on and on.old_key_until
+        left = on.old_key_until - datetime.now(UTC)
+        assert timedelta(hours=23) < left <= timedelta(hours=24, minutes=1)
+        lost, new = new, await rotate_key(conn, r.id)  # the new key was lost before its use
+        assert await authenticate_integration(conn, old) == r  # still the one in use
+        assert await authenticate_integration(conn, lost) is None
+        assert await authenticate_integration(conn, new) == r
+        same = await org_integration(conn, org.id)
+        assert same and same.old_key_until == on.old_key_until
+        await conn.execute("update integrations set old_key_until = now() - interval '1 second'")
+        assert await authenticate_integration(conn, old) is None
+        on = await org_integration(conn, org.id)
+        assert on and on.old_key_until is None
+        newer = await rotate_key(conn, r.id)
+        await stop_old_key(conn, r.id)  # it leaked
+        assert await authenticate_integration(conn, new) is None
+        assert await authenticate_integration(conn, newer) == r
         with pytest.raises(IntegrationError, match="No such owner."):
             await rotate_key(conn, org.id)
 
@@ -242,10 +270,12 @@ async def test_turning_it_off_and_on_again(pool: AsyncConnectionPool, tmp_path: 
     async with pool.connection() as conn:
         org = await _org(conn)
         s = await create_org_slot(conn, org, TERMS)
-        _, old = await turn_on_integration(conn, org, PAGE)
+        on, old = await turn_on_integration(conn, org, PAGE)
+        rotated = await rotate_key(conn, on.id)
         await turn_off_integration(conn, org, now)
         assert await org_integration(conn, org.id) is None
         assert await authenticate_integration(conn, old) is None
+        assert await authenticate_integration(conn, rotated) is None
         cur = await conn.execute("select integration_id from slots where id = %s", (s.id,))
         assert await cur.fetchone() == (None,)
         with pytest.raises(IntegrationError, match="already off"):

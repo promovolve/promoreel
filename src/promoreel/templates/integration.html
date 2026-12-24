@@ -2,9 +2,11 @@
 {% from "components/remove.html" import remove %}
 {% block title %}{{ t("Integration") }} · {{ site }}{% endblock %}
 {% from "components/alert.html" import alert %}
+{% from "components/table.html" import table, td %}
 {% block main %}
 <h1>{{ t("Integration") }}</h1>
 {{ alert(error) }}
+<p>{{ t("For owners who sell the advertiser's products and have a member app or site. Others don't need it.") }} <a href="/developers">{{ t("Guide for developers") }}</a></p>
 {% if integration %}
 {% if key %}
 <p>{{ t("Copy it now: it isn't shown again.") }}</p>
@@ -16,7 +18,36 @@
 </form>
 <p>{{ t("API base") }}: <code>{{ api_base }}</code></p>
 <form method="post" action="/settings/integration/key"><button>{{ t("Rotate key") }}</button></form>
-{{ remove("/settings/integration/off", t("Turn off"), t("Turn the integration off? Scans stop reaching your app and the key stops working.")) }}
+<section id="fields" aria-labelledby="fields-h">
+{% set here = 'hx-target="#fields" hx-select="#fields" hx-swap="outerMorph"' %}
+<h2 id="fields-h">{{ t("Coupon fields") }}</h2>
+<p>{{ t("What your till needs to know about a coupon. Advertisers fill these in when they offer one, and your server gets them with it.") }}</p>
+{% if fields %}
+{% set k = cols(t("Name"), t("Key"), t("Format"), t("Required"), Col(t("Remove"), cls="act")) %}
+{% call table(k) %}
+  {% for x in fields %}
+  <tr>{{ td(k[0], x.name) }}{% call td(k[1]) %}<code>{{ x.key }}</code>{% endcall %}{{ td(k[2], t("{n} digits").format(n=x.digits) if x.kind == "digits" else t(kinds[x.kind])) }}{{ td(k[3], t("Yes") if x.required else t("No")) }}{% call td(k[4]) %}{{ remove("/settings/integration/fields/%s/remove"|format(x.key), t("Remove"), t("Remove {name}? Applications already sent keep theirs.").format(name=x.name), here) }}{% endcall %}</tr>
+  {% endfor %}
+{% endcall %}
+<details><summary>{{ t("Example for your developers") }}</summary><pre>{{ sample }}</pre></details>
+{% endif %}
+{{ alert(field_error) }}
+<form method="post" action="/settings/integration/fields" hx-post="/settings/integration/fields" hx-disable="find button" {{ here | safe }}>
+<label>{{ t("Name") }}<input name="name" value="{{ g.name }}" maxlength="40" required></label>
+<label>{{ t("Key") }}<input name="key" value="{{ g.key }}" maxlength="32" autocapitalize="none" spellcheck="false" placeholder="jan_code" required></label>
+<label>{{ t("Format") }}<select name="kind">{% for v, label in kinds.items() %}<option value="{{ v }}"{% if g.kind == v %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
+<label>{{ t("Number of digits (for Digits)") }}<input name="digits" type="number" min="1" max="32" value="{{ g.digits }}"></label>
+<label class="check"><input type="checkbox" name="required"{% if g.required %} checked{% endif %}> {{ t("Required") }}</label>
+<button class="plain">{{ t("Add a field") }}</button>
+</form>
+</section>
+{% if integration.old_key_until %}
+<p>{{ t("The old key works until {time}.").format(time=(integration.old_key_until|local).strftime("%Y-%m-%d %H:%M")) }}</p>
+{{ remove("/settings/integration/old-key/stop", t("Stop the old key now"), t("Stop the old key now? Anything still using it stops working.")) }}
+{% endif %}
+{% set off = t("Turn the integration off? Scans stop reaching your app, the key stops working and your coupon fields are removed.") %}
+{% if held %}{% set off = off ~ "\n" ~ t("Coupons members can still use: {n}. Their use can't be reported once it is off.").format(n=held) %}{% endif %}
+{{ remove("/settings/integration/off", t("Turn off"), off) }}
 {% else %}
 <p>{{ t("Connect your member app: a member who scans one of your screens lands on your scan page, signed in, and gets the advertiser's coupon.") }}</p>
 <form method="post" action="/settings/integration">

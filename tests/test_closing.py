@@ -35,7 +35,12 @@ async def _leaving(pool: AsyncConnectionPool) -> tuple[Market, str]:
     async with pool.connection() as conn:
         await pair_screen(conn, m.slot.id)
         cur = await conn.execute("select integration_id from slots where id = %s", (m.slot.id,))
-        key = await integrations.rotate_key(conn, (await cur.fetchone() or (None,))[0])
+        row = await cur.fetchone()
+        assert row
+        iid = row[0]
+        key = await integrations.rotate_key(conn, iid)
+        await integrations.stop_old_key(conn, iid)
+        await integrations.rotate_key(conn, iid)  # so `key` is the old one, still good for a day
         mart_admin = await accounts.get_user_by_email(conn, "r@example.com")
         assert mart_admin
         await accounts.request_side(conn, m.owner, "advertiser", by=mart_admin)

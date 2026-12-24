@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -6,9 +7,10 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from promoreel.coupons import record_uses
+from promoreel.answers import FINAL_AFTER
+from promoreel.coupons import check, record_uses, undo
 from promoreel.integrations import Integration
-from promoreel.scans import claim
+from promoreel.scans import claim, scan_counts
 from test_scans import member_slot, scan_id, scanned_at
 
 PAGE = "https://shop.example/scan"
@@ -40,8 +42,8 @@ async def test_a_use_counts_once(pool: AsyncConnectionPool, tmp_path: Path) -> N
         assert await record_uses(conn, r, [use(code, at, amount=480)]) == [(code, "counted")]
         low = code.lower()
         again = await record_uses(conn, r, [use(low, at, amount=480)])
-        assert again == [(low, "already counted")]
-        assert await record_uses(conn, r, [use(code, at, amount=500)]) == [(code, "used before")]
+        assert again == [(low, "already_counted")]
+        assert await record_uses(conn, r, [use(code, at, amount=500)]) == [(code, "used_before")]
         row = await stored(conn, code)
         assert row and row[1] == 480
         assert row[0] == datetime.fromisoformat(at)
@@ -52,7 +54,7 @@ async def test_one_call_judges_in_order(pool: AsyncConnectionPool, tmp_path: Pat
         r, code = await coupon(conn, tmp_path / "a")
         at = datetime.now(UTC).isoformat()
         got = await record_uses(conn, r, [use(code, at, amount=480), use(code, at, amount=500)])
-        assert [result for _, result in got] == ["counted", "used before"]
+        assert [result for _, result in got] == ["counted", "used_before"]
         r2, code2 = await coupon(conn, tmp_path / "b", "m-2")
         spaced = f" {code2[:4]} {code2[4:].lower()} "
         assert await record_uses(conn, r2, [use(spaced)]) == [(spaced, "counted")]
@@ -65,7 +67,7 @@ async def test_unknown_expired_wrong_currency(pool: AsyncConnectionPool, tmp_pat
         got = await record_uses(conn, r, [use(theirs), use("NOPE-AAAAAA")])
         assert [result for _, result in got] == ["unknown", "unknown"]
         assert await record_uses(conn, r, [use(code, currency="usd")]) == [
-            (code, "wrong currency")
+            (code, "wrong_currency")
         ]
         await conn.execute(
             "update scans set coupon_until = now() - interval '1 hour' where coupon_code = %s",
@@ -134,3 +136,86 @@ async def test_a_till_report_at_a_past_time(pool: AsyncConnectionPool, tmp_path:
             "select used_reported_at from scans where coupon_code = %s", (code,)
         )
         assert await cur.fetchone() == (report,)
+
+
+async def test_two_batches_in_opposite_order_both_go_through(
+    pool: AsyncConnectionPool, tmp_path: Path
+) -> None:
+    """Each would hold the coupon the other waits for, and Postgres would fail one of them."""
+    async with pool.connection() as conn:
+        rid, screen, ad = await member_slot(conn, tmp_path)
+        codes: list[str] = []
+        for member in ("m-1", "m-2"):
+            c = await claim(conn, rid, scan_id(await scanned_at(conn, ad, screen)), member)
+            assert c.coupon
+            codes.append(c.coupon.code)
+    r, (one, two) = Integration(rid, "Maruetsu", PAGE), codes
+
+    async def report(first: str, second: str) -> list[str]:
+        async with pool.connection() as conn:
+            return [x for _, x in await record_uses(conn, r, [use(first), use(second)])]
+
+    async with pool.connection() as conn:  # holds the first coupon until both batches wait
+        await conn.execute("select 1 from scans where coupon_code = %s for update", (one,))
+        a = asyncio.create_task(report(one, two))
+        await asyncio.sleep(0.3)
+        b = asyncio.create_task(report(two, one))
+        await asyncio.sleep(0.3)
+    got = await asyncio.gather(a, b)
+    assert sorted(got) == [["counted", "counted"], ["used_before", "used_before"]]
+
+
+async def test_a_use_undone_leaves_the_report_and_the_coupon_works_again(
+    pool: AsyncConnectionPool, tmp_path: Path
+) -> None:
+    async with pool.connection() as conn:
+        r, code = await coupon(conn, tmp_path)
+        cur = await conn.execute("select booking_id from short_links limit 1")
+        booking = (await cur.fetchone() or (None,))[0]
+        assert booking
+        await conn.execute("update bookings set first_day = current_date, last_day = current_date")
+
+        async def report() -> tuple[int, int | None]:
+            (c,) = await scan_counts(conn, bookings=[booking])
+            return c.used, c.amount
+
+        at = datetime.now(UTC)
+        first = use(code, at.isoformat(), amount=120)
+        assert await undo(conn, r, code, at) == "not_used"
+        assert await record_uses(conn, r, [first]) == [(code, "counted")]
+        assert await undo(conn, r, code, at + timedelta(seconds=1)) == "not_used"  # another use
+        assert await report() == (1, 120)
+        assert await undo(conn, r, f" {code.lower()}", at) == "undone"
+        assert await report() == (0, None)
+        assert await undo(conn, r, code, at) == "undone"  # a retry
+        assert await record_uses(conn, r, [first]) == [(code, "undone")]  # a late retry
+        assert (await check(conn, r, code)).result == "usable"
+        again = at + timedelta(seconds=2)
+        assert await record_uses(conn, r, [use(code, again.isoformat(), amount=200)]) == [
+            (code, "counted")
+        ]
+        assert await undo(conn, r, code, at) == "undone"  # the first one's retry: the new stays
+        assert await report() == (1, 200)
+        assert await undo(conn, r, code, again) == "undone"  # refunded a second time
+        assert await record_uses(conn, r, [first]) == [(code, "undone")]
+        assert await undo(conn, r, code, at) == "undone"
+        assert await report() == (0, None)
+        other, _ = await coupon(conn, tmp_path / "b", "m-2")
+        assert await undo(conn, other, code, again) == "unknown"
+
+
+async def test_no_undo_once_the_figures_are_final(
+    pool: AsyncConnectionPool, tmp_path: Path
+) -> None:
+    """Else two reports of a survey, before and after, would tell one member's answer."""
+    async with pool.connection() as conn:
+        r, code = await coupon(conn, tmp_path)
+        at = datetime.now(UTC)
+        await record_uses(conn, r, [use(code, at.isoformat(), amount=120)])
+        for ago, said in ((FINAL_AFTER, "too_late"), (FINAL_AFTER - 1, "undone")):
+            await conn.execute(
+                "update bookings set first_day = d, last_day = d "
+                "from (select current_date - coupon_days - %s::int as d from bookings) x",
+                (ago,),
+            )
+            assert await undo(conn, r, code, at) == said

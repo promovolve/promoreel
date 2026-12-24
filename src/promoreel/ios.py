@@ -4,16 +4,19 @@ Functions take `conn`, never commit; `at=None` means now."""
 import asyncio
 import calendar
 import logging
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal, LiteralString, cast
+from typing import Any, Literal, LiteralString, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from psycopg import AsyncConnection
+from psycopg.types.json import Jsonb
 
-from promoreel import accounts, dayparts, install, market, payments, sales, settlement, variables
+from promoreel import accounts, coupon_fields, dayparts, install, market, payments, sales
+from promoreel import settlement, variables
 from promoreel.dayparts import Daypart, DaypartError, Days, Week, running_days
 from promoreel.screens import paired_count
 from promoreel.i18n import TemplateError
@@ -86,12 +89,13 @@ class Io:
     held: int
     payment_intent: str | None  # the hold on the advertiser's card, from send
     stripe_account: str | None  # the owner's, where the hold is
+    offer_fields: list[dict[str, Any]]  # its coupon's, as the owner asked (coupon_fields.fit)
 
 
 _IO = (
     "id, advertiser_id, owner_org_id, status, number, name, reference, note, decline_reason,"
     " sent_at, starts_at, expires_at, decided_at, created_at, fee_pct, held, payment_intent,"
-    " stripe_account"
+    " stripe_account, offer_fields"
 )
 
 
@@ -506,27 +510,33 @@ async def set_ads(
 async def extras(conn: AsyncConnection, io_id: UUID) -> tuple[Offer | None, bool]:
     """The coupon and survey a draft's advertiser set for all its lines."""
     cur = await conn.execute(
-        "select offer_title, offer_code, coupon_days, survey from ios where id = %s", (io_id,)
+        "select offer_title, offer_code, coupon_days, survey, offer_fields from ios where id = %s",
+        (io_id,),
     )
     row = await cur.fetchone()
     if not row:
         return None, False
-    return (Offer(row[0], row[1], row[2]) if row[0] else None), row[3]
+    return (Offer(row[0], row[1], row[2], row[4]) if row[0] else None), row[3]
 
 
 async def set_extras(
-    conn: AsyncConnection, advertiser_id: UUID, io_id: UUID, offer: Offer | None, survey: bool
-) -> None:
-    """Sets a draft's coupon and survey and applies them to each line with an ad where they fit
-    (a line without one takes them with its ad). Refused when they fit no such line."""
+    conn: AsyncConnection, advertiser_id: UUID, io_id: UUID, offer: Offer | None, survey: bool,
+    given: Mapping[str, str] | None = None,
+) -> None:  # fmt: skip
+    """Sets a draft's coupon, with what was `given` for the owner's fields, and survey, and applies
+    them to each line with an ad where they fit (a line without one takes them with its ad).
+    Refused when they fit no such line."""
+    io = await _lock(conn, "advertiser_id", advertiser_id, io_id)
     if offer is not None:
         check_offer(offer)
-        offer = Offer(offer.title.strip(), _till_safe(offer.code), offer.days)
+        asked = await coupon_fields.of_owner(conn, io.owner_org_id)
+        filled = coupon_fields.fit(asked, given or {})
+        offer = Offer(offer.title.strip(), _till_safe(offer.code), offer.days, filled)
     cur = await conn.execute(
-        "update ios set offer_title = %s, offer_code = %s, coupon_days = %s, survey = %s"
-        " where id = %s and advertiser_id = %s and status = 'draft' returning id",
+        "update ios set offer_title = %s, offer_code = %s, coupon_days = %s, survey = %s,"
+        " offer_fields = %s where id = %s and advertiser_id = %s and status = 'draft' returning id",
         (offer and offer.title, offer and offer.code, offer.days if offer else 14, survey,
-         io_id, advertiser_id),
+         Jsonb(offer.fields if offer else []), io_id, advertiser_id),
     )  # fmt: skip
     if not await cur.fetchone():
         raise IoError("No such IO.")
@@ -791,6 +801,15 @@ async def send(
     values = {k: v.strip() for k, v in values.items()}
     if any(len(v) > MAX_VALUE for v in values.values()):
         raise IoError("A value is at most {max} characters.", max=MAX_VALUE)
+    if any(ln.offer_title for ln in lines):  # as the owner asks today; agreed from here on
+        given = {f["key"]: str(f["value"]) for f in io.offer_fields}
+        try:
+            filled = coupon_fields.fit(await coupon_fields.of_owner(conn, io.owner_org_id), given)
+        except BookingError as e:
+            raise IoError(e.template, **e.params) from None
+        await conn.execute(
+            "update ios set offer_fields = %s where id = %s", (Jsonb(filled), io_id)
+        )
     cfg = await market.settings(conn)
     fee_pct, deadline_h = cfg.fee_pct, cfg.deadline_h
     total = sum(ln.amount for ln in lines)
@@ -911,7 +930,9 @@ async def accept(
         assert row
         offer = None
         if line.offer_title:
-            offer = Offer(line.offer_title, line.offer_code, line.coupon_days)
+            offer = Offer(
+                line.offer_title, line.offer_code, line.coupon_days, io.offer_fields
+            )
         booking = await bookings.book(
             conn, line.slot_id, line.creative, line.first_day, line.last_day, offer, line.survey,
             {n: accepted[n] for n in variables.used(row[0])}, daypart_id=line.daypart_id,

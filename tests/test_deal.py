@@ -43,7 +43,7 @@ def _io(status: str) -> ios.Io:
         id=uuid4(), advertiser_id=uuid4(), owner_org_id=uuid4(), status=status, number=None,
         name="", reference="", note="", decline_reason="", sent_at=None, starts_at=None,
         expires_at=None, decided_at=None, created_at=datetime.now(UTC), fee_pct=0, held=0,
-        payment_intent=None, stripe_account=None,
+        payment_intent=None, stripe_account=None, offer_fields=[],
     )  # fmt: skip
 
 

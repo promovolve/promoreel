@@ -229,8 +229,10 @@ JA: dict[str, str] = {
         "配信面で掲載中の予約があります。終わってからオフにしてください。"
     ),
     "Turn off": "連携をオフにする",
-    "Turn the integration off? Scans stop reaching your app and the key stops working.": (
+    "Turn the integration off? Scans stop reaching your app, the key stops working and your"
+    " coupon fields are removed.": (
         "連携をオフにしますか？スキャンはアプリに届かなくなり、キーは使えなくなります。"
+        "クーポンの項目も削除されます。"
     ),
     "Card not removed": "カードを削除できませんでした",
     "Something is held on this card or still to be charged.": (
@@ -363,8 +365,59 @@ JA: dict[str, str] = {
     "Rotate key": "キーを再発行",
     "Copy it now: it isn't shown again.": "今すぐコピーしてください。再表示されません。",
     "The integration is already on.": "連携はすでにオンです。",
-    "The scan page must be an http(s) URL without a #fragment.": (
-        "スキャンページは#フラグメントのないhttp(s)のURLにしてください。"
+    "The scan page must be an https URL without a #fragment.": (
+        "スキャンページは#フラグメントのないhttpsのURLにしてください。"
+    ),
+    "For owners who sell the advertiser's products and have a member app or site. Others don't need it.": (  # noqa: E501
+        "広告主の商品を自店で販売し、会員アプリや会員サイトをお持ちのオーナー向けです。それ以外の方は設定不要です。"
+    ),
+    "Coupon fields": "クーポンの項目",
+    "What your till needs to know about a coupon. Advertisers fill these in when they offer one, and your server gets them with it.": (
+        "クーポンについてレジに必要な情報です。広告主がクーポンを付けるときに入力し、クーポンと一緒にサーバーへ届きます。"
+    ),
+    "Key": "キー",
+    "Format": "形式",
+    "Text": "文字",
+    "Whole number": "整数",
+    "Digits": "数字（桁数指定）",
+    "{n} digits": "数字{n}桁",
+    "Required": "必須",
+    "Yes": "はい",
+    "No": "いいえ",
+    "Remove {name}? Applications already sent keep theirs.": (
+        "「{name}」を削除しますか？送信済みの申込には影響しません。"
+    ),
+    "Example for your developers": "開発担当者向けの例",
+    "Number of digits (for Digits)": "桁数（数字の場合）",
+    "Add a field": "項目を追加",
+    "Give the field a name of 1 to 40 characters.": (
+        "項目名を1〜40文字で入力してください。"
+    ),
+    "A key is 1 to 32 small letters, digits and _, starting with a letter.": (
+        "キーは英小文字で始まる、英小文字・数字・_の1〜32文字にしてください。"
+    ),
+    "Choose a format.": "形式を選んでください。",
+    "Say how many digits: 1 to 32.": "桁数を1〜32で入力してください。",
+    "That key is already used.": "そのキーはすでに使われています。",
+    "At most 10 fields.": "項目は10個までです。",
+    "{name}: this owner needs it for a coupon.": (
+        "{name}：このオーナーのクーポンには必要です。"
+    ),
+    "{name}: at most {n} characters.": "{name}：{n}文字以内で入力してください。",
+    "{name}: enter {n} digits.": "{name}：{n}桁の数字を入力してください。",
+    "{name}: enter a whole number.": "{name}：整数を入力してください。",
+    "This owner's till needs the fields marked required, if you offer a coupon.": (
+        "クーポンを付ける場合、「必須」の項目はこのオーナーのレジに必要です。"
+    ),
+    "Coupon details": "クーポンの詳細",
+    "Guide for developers": "開発者向けガイド",
+    "The old key works until {time}.": "以前のキーは{time}まで使えます。",
+    "Stop the old key now": "以前のキーを今すぐ止める",
+    "Stop the old key now? Anything still using it stops working.": (
+        "以前のキーを今すぐ止めますか？まだ使っているシステムは動かなくなります。"
+    ),
+    "Coupons members can still use: {n}. Their use can't be reported once it is off.": (
+        "会員がまだ使えるクーポン：{n}枚。オフにすると、利用を報告できなくなります。"
     ),
     "Site name": "サイト名",
     "Sample for empty screens": "空の画面のサンプル",

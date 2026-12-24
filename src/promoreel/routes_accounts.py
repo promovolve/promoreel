@@ -27,6 +27,7 @@ from promoreel.pages import (
     require_session,
     same_origin,
     session_of,
+    shown_side,
 )
 from promoreel.passkeys import CeremoniesFull, NotUserVerified, WebAuthn
 from promoreel.sessions import Session
@@ -167,6 +168,13 @@ def router() -> APIRouter:
         """The side you are on, in your language, in place of the page you came from:
         閉じる goes back to it (none when it came from nowhere, as from the editor's tab)."""
         return render(request, "help.html", back=back and local(back))
+
+    @r.get("/developers", response_class=HTMLResponse)
+    async def developers(request: Request) -> HTMLResponse:
+        """The owner API's guide, for an owner's developers, who have no account."""
+        if session := await session_of(request):
+            await shown_side(request, session)
+        return render(request, "developers.html", base=f"{request.app.state.origin}/owner/v1")
 
     @r.get("/lang/{locale}")
     async def lang(locale: str, next: str = "/") -> RedirectResponse:  # noqa: A002

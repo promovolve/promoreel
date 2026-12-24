@@ -1,5 +1,7 @@
 """An owner's slots: terms, the page snippet, and pairing its screens."""
 
+import json
+import re
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
@@ -13,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from promoreel import (
     bookings,
+    coupon_fields,
     dayparts,
     install,
     integrations,
@@ -27,8 +30,10 @@ from promoreel import (
     slots,
     venues,
     widgets,
+    routes_owner,
 )
 from promoreel.addresses import client_address
+from promoreel.bookings import Offer
 from promoreel.i18n import t
 from promoreel.loop import most_ads
 from promoreel.pages import (
@@ -819,10 +824,18 @@ def router() -> APIRouter:
         assert session.org
         async with request.app.state.db().connection() as conn:
             integration = await integrations.org_integration(conn, session.org.id)
+            held = await integrations.valid_coupons(conn, integration.id) if integration else 0
+            fields = await coupon_fields.of_owner(conn, session.org.id)
+        offer = Offer("10% off", "SAVE10", fields=[
+            {"key": f.key, "name": f.name, "value": f.example} for f in fields
+        ])  # fmt: skip
+        ctx.setdefault("g", {})
         ctx.setdefault("f", {"scan_page": ""})
         resp = render(
-            request, "integration.html", status, integration=integration,
-            api_base=f"{request.app.state.origin}/owner/", **ctx,
+            request, "integration.html", status, integration=integration, held=held,
+            fields=fields, kinds=coupon_fields.KINDS,
+            sample=json.dumps({"offer": offer.json()}, indent=2, ensure_ascii=False),
+            api_base=f"{request.app.state.origin}{routes_owner.BASE}/", **ctx,
         )  # fmt: skip
         if ctx.get("key"):
             resp.headers["Cache-Control"] = "no-store"  # a key is shown once
@@ -831,7 +844,9 @@ def router() -> APIRouter:
     guard = Depends(require_owner_admin)
     ok = Depends(same_origin)
 
-    async def with_integration(request: Request, session: Session, act: Any) -> Any:
+    async def with_integration(
+        request: Request, session: Session, act: Any, where: str = "error", **kept: Any
+    ) -> Any:
         """Runs act(conn, integration) for the org's integration; its error re-renders the page."""
         assert session.org
         try:
@@ -842,7 +857,7 @@ def router() -> APIRouter:
                 return await act(conn, integration)
         except integrations.IntegrationError as e:
             error = t(str(e), locale_of(request))
-            return await integration_page(request, session, 400, error=error)
+            return await integration_page(request, session, 400, **{where: error}, **kept)
 
     @r.get("/settings/integration", response_class=HTMLResponse)
     async def integration(request: Request, session: Session = guard):
@@ -898,5 +913,36 @@ def router() -> APIRouter:
         if isinstance(key, str):  # else the error page; render after the commit
             return await integration_page(request, session, key=key)
         return key
+
+    @r.post("/settings/integration/fields", dependencies=[ok], response_model=None)
+    async def add_field(request: Request, session: Session = guard):
+        """A coupon field this owner's till needs: `name`, `key`, `kind`, `digits`, `required`."""
+        f = await form(request)
+        kind, digits = f.get("kind", ""), f.get("digits", "")
+        n = int(digits) if kind == "digits" and re.fullmatch("[0-9]{1,2}", digits) else None
+        name, key = f.get("name", "").strip(), f.get("key", "").strip()
+        new = coupon_fields.Field(key, name, kind, n, "required" in f)
+
+        async def act(conn: Any, integration: Any) -> RedirectResponse:
+            await coupon_fields.add(conn, integration.id, new)
+            return RedirectResponse("/settings/integration", 303)
+
+        return await with_integration(request, session, act, "field_error", g=f)
+
+    @r.post("/settings/integration/fields/{key}/remove", dependencies=[ok], response_model=None)
+    async def remove_field(request: Request, key: str, session: Session = guard):
+        async def act(conn: Any, integration: Any) -> RedirectResponse:
+            await coupon_fields.remove(conn, integration.id, key)
+            return RedirectResponse("/settings/integration", 303)
+
+        return await with_integration(request, session, act)
+
+    @r.post("/settings/integration/old-key/stop", dependencies=[ok], response_model=None)
+    async def stop_old_key(request: Request, session: Session = guard):
+        async def act(conn: Any, integration: Any) -> RedirectResponse:
+            await integrations.stop_old_key(conn, integration.id)
+            return RedirectResponse("/settings/integration", 303)
+
+        return await with_integration(request, session, act)
 
     return r

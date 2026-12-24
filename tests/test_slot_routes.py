@@ -503,15 +503,16 @@ async def test_turn_the_integration_on(
         where = await make_slot(http)
         off = await http.get("/settings/integration")
         assert "Connect your member app" in off.text and "<pre>" not in off.text
+        assert "sell the advertiser&#39;s products" in off.text and "/developers" in off.text
         r = await http.post("/settings/integration", data=ON)
         assert r.status_code == 200 and "Copy it now: it isn&#39;t shown again." in r.text
         assert r.headers["Cache-Control"] == "no-store"
         key = key_of(r.text)
         again = await http.get("/settings/integration")
         assert key not in again.text and "https://mart.example/scan" in again.text
-        assert f"{UI}/owner/" in again.text and "Rotate key" in again.text
+        assert f"{UI}/owner/v1/" in again.text and "Rotate key" in again.text
         assert (
-            await http.get("/owner/scans/x", headers={"Authorization": f"Bearer {key}"})
+            await http.get("/owner/v1/scans/x", headers={"Authorization": f"Bearer {key}"})
         ).status_code != 401
         r = await http.post(
             "/settings/integration/scan-page", data={"scan_page": "https://mart.example/new"}
@@ -538,7 +539,7 @@ async def test_bad_turn_on_keeps_the_form(
         http.headers["Accept-Language"] = "en"
         await login(pool, http, u)
         r = await http.post("/settings/integration", data={"scan_page": "javascript:x"})
-        assert r.status_code == 400 and "The scan page must be an http(s) URL" in r.text
+        assert r.status_code == 400 and "The scan page must be an https URL" in r.text
         assert 'value="javascript:x"' in r.text
 
 
@@ -569,10 +570,15 @@ async def test_rotate_key_shows_the_new_key_once(
         assert r.headers["Cache-Control"] == "no-store"
         assert new != old and "Copy it now" in r.text
         assert new not in (await http.get("/settings/integration")).text
-        probe = "/owner/scans/x"
-        assert (
-            await http.get(probe, headers={"Authorization": f"Bearer {old}"})
-        ).status_code == 401
+        probe = "/owner/v1/scans/x"
+        bearer = {"Authorization": f"Bearer {old}"}
+        assert (await http.get(probe, headers=bearer)).status_code == 404  # good for a day
+        page = await http.get("/settings/integration")
+        assert "The old key works until" in page.text
+        r = await http.post("/settings/integration/old-key/stop")
+        assert r.status_code == 303
+        assert (await http.get(probe, headers=bearer)).status_code == 401
+        assert "The old key works until" not in (await http.get("/settings/integration")).text
         assert (
             await http.get(probe, headers={"Authorization": f"Bearer {new}"})
         ).status_code != 401
@@ -597,6 +603,7 @@ async def test_a_member_or_advertiser_cannot_open_it(
             assert (await http.get("/settings/integration")).status_code == 403
             assert (await http.post("/settings/integration", data=ON)).status_code == 403
             assert (await http.post("/settings/integration/key")).status_code == 403
+            assert (await http.post("/settings/integration/old-key/stop")).status_code == 403
             r = await http.post(
                 "/settings/integration/scan-page", data={"scan_page": ON["scan_page"]}
             )
@@ -613,7 +620,7 @@ async def test_integration_errors_are_japanese(
         await login(pool, http, u)
         r = await http.post("/settings/integration", data={**ON, "scan_page": "ftp://x"})
         assert r.status_code == 400
-        assert "スキャンページは#フラグメントのないhttp(s)のURLにしてください。" in r.text
+        assert "スキャンページは#フラグメントのないhttpsのURLにしてください。" in r.text
         assert "must be an http" not in r.text
 
 
@@ -1437,7 +1444,7 @@ async def test_turn_the_integration_off(
         assert (r.status_code, r.headers["location"]) == (303, "/settings/integration")
         assert "Connect your member app" in (await http.get("/settings/integration")).text
         bearer = {"Authorization": f"Bearer {key}"}
-        assert (await http.get("/owner/scans/x", headers=bearer)).status_code == 401
+        assert (await http.get("/owner/v1/scans/x", headers=bearer)).status_code == 401
 
 
 async def test_an_admin_sets_the_news_feed(
@@ -2310,3 +2317,14 @@ async def test_a_moved_screen_is_told(
             assert r.status_code == 303
             told = [n.payload async for n in lc.notifies(timeout=1)]
     assert told == [str(slot)]
+
+
+async def test_the_developers_guide_opens_signed_in_and_on_a_phone(
+    pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
+) -> None:
+    u = await owner_admin(pool)
+    async with ui(db_url, schema, tmp_path) as http:
+        await login(pool, http, u)
+        assert "scan_expired" in (await http.get("/developers")).text
+        http.headers["User-Agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"
+        assert "scan_expired" in (await http.get("/developers")).text

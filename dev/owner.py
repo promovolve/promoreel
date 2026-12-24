@@ -58,12 +58,12 @@ JA = {
     ),
     "← Back": "← 戻る",
     # what Promoreel says of a coupon's use
-    "counted": "利用済みにしました",
-    "already counted": "記録済みです",
-    "used before": "すでに使われています",
-    "expired": "有効期限が切れています",
-    "unknown": "このクーポンは見つかりません",
-    "bad": "金額を確認してください",
+    "Counted": "利用済みにしました",
+    "Already counted": "記録済みです",
+    "Used before": "すでに使われています",
+    "Expired": "有効期限が切れています",
+    "Unknown": "このクーポンは見つかりません",
+    "Bad": "金額を確認してください",
 }
 T = Callable[[str], str]
 
@@ -225,7 +225,7 @@ def front(request: Request) -> HTMLResponse:
 @app.get("/scan")
 def scan(request: Request, scan: str, signed_out: bool = False) -> HTMLResponse:
     t = _t(request)
-    path = f"/owner/scans/{urllib.parse.quote(scan, safe='')}"
+    path = f"/owner/v1/scans/{urllib.parse.quote(scan, safe='')}"
     if signed_out:
         status, r = _promoreel("GET", path)
         if refused := _refused(t, status, r):
@@ -250,7 +250,7 @@ async def answer(request: Request) -> HTMLResponse:
     t, member = _t(request), _member(request)
     form = dict(urllib.parse.parse_qsl((await request.body()).decode()))
     scan = form.pop("scan", "")
-    path = f"/owner/scans/{urllib.parse.quote(scan, safe='')}"
+    path = f"/owner/v1/scans/{urllib.parse.quote(scan, safe='')}"
     status, r = _promoreel("POST", f"{path}/answers", {"member": member, "answers": form})
     if status == 400:  # show the questions again, with Promoreel's reason
         _, claimed = _promoreel("POST", f"{path}/member", {"member": member})
@@ -269,15 +269,21 @@ def login(request: Request) -> HTMLResponse:
 
 @app.post("/till")
 async def till(request: Request) -> HTMLResponse:
-    """The till took the coupon: report its use to Promoreel, as an owner's server would."""
+    """The till asks whether the coupon is good and, if it is, takes it and reports its use, as
+    an owner's server would."""
     t = _t(request)
     form = urllib.parse.parse_qs((await request.body()).decode())
     code, amount = form.get("code", [""])[0], form.get("amount", [""])[0]
     use: dict[str, Any] = {"code": code, "at": datetime.now(UTC).isoformat()}
     if amount.strip():
         use["amount"] = int(amount) if amount.strip().isdecimal() else amount
-    status, r = _promoreel("POST", "/owner/coupons/used", {"uses": [use]})
-    said = r["results"][0]["result"] if status == 200 else r.get("error")
+    status, r = _promoreel("POST", "/owner/v1/coupons/check", {"code": code})
+    said = r["result"] if status == 200 else r.get("error")
+    if said == "usable":
+        status, r = _promoreel("POST", "/owner/v1/coupons/used", {"uses": [use]})
+        said = r["results"][0]["result"] if status == 200 else r.get("error")
+    if status == 200:
+        said = str(said).replace("_", " ").capitalize()
     return _page(
         t,
         f"<p>{escape(code)}</p><p class=result>{escape(t(str(said)))}</p>"

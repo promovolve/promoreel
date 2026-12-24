@@ -60,6 +60,11 @@
     {% endif %}
   </div>
   {% endfor %}
+  {% if io.offer_fields and d.lines|selectattr("offer_title")|first %}
+  {% call figures(t("Coupon details")) %}
+    {% for f in io.offer_fields %}<div><dt>{{ f.name }}</dt><dd>{{ f.value }}</dd></div>{% endfor %}
+  {% endcall %}
+  {% endif %}
   {% if io.reference %}<p>{{ t("Reference") }}: {{ io.reference }}</p>{% endif %}
   {% if io.note %}<p>{{ t("Note") }}: {{ io.note }}</p>{% endif %}
   {% if d.vars and deciding %}

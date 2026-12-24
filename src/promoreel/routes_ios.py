@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from psycopg import AsyncConnection
 
-from promoreel import accounts, ads, deal, ios, payments, schedule, settlement, venues
+from promoreel import accounts, ads, coupon_fields, deal, ios, payments, schedule, settlement, venues
 from promoreel.bookings import BookingError, Offer, today_in
 from promoreel.dayparts import DaypartError, hours_text
 from promoreel.i18n import TemplateError, t
@@ -178,9 +178,10 @@ def router() -> APIRouter:
             owner = await accounts.org_name(conn, io.owner_org_id)
             mine = await ads.org_ads(conn, io.advertiser_id)
             offer, survey = await ios.extras(conn, io.id)
+            asked = await coupon_fields.of_owner(conn, io.owner_org_id)
         return render(
             request, "io.html", status, io=io, lines=lines, vars=vars, error=error,
-            offer=offer, survey=survey, tried=tried,
+            offer=offer, survey=survey, tried=tried, asked=asked,
             total=sum(ln.amount for ln in lines), f=f or {}, short=short, card=card,
             owner=owner, back="/venues", missing=[ln for ln in lines if ln.version_id is None],
             choices=[(vs[0], a.name) for a, vs in mine if vs],
@@ -329,10 +330,11 @@ def router() -> APIRouter:
             days = int(f.get("days", "") or 14)
         except ValueError:
             days = 0
-        offer = Offer(title, code or None, days) if title or code else None
+        given = {k[6:]: v for k, v in f.items() if k.startswith("field:")}
+        offer = Offer(title, code or None, days) if title or code or any(given.values()) else None
         org, survey = session.org.id, "survey" in f
         return await draft_act(
-            request, io, lambda c: ios.set_extras(c, org, io_id, offer, survey), tried=f
+            request, io, lambda c: ios.set_extras(c, org, io_id, offer, survey, given), tried=f
         )
 
     @r.post(

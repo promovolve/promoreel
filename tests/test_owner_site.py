@@ -85,7 +85,7 @@ async def test_a_survey_is_answered_as_the_phone_that_scanned(
     got = await visitor.post("/answer", data={"scan": "a", "q1": "2"})
     assert "POCKY10-7K3F9Q" in got.text
     path, body = promoreel.calls[-1]
-    assert path == "/owner/scans/a/answers"
+    assert path == "/owner/v1/scans/a/answers"
     assert body == {"member": promoreel.members()[0], "answers": {"q1": "2"}}
 
 
@@ -113,9 +113,16 @@ async def test_promoreel_not_answering_is_said_on_the_page(
 async def test_the_till_says_what_promoreel_counted(
     promoreel: Promoreel, visitor: httpx.AsyncClient
 ):
-    promoreel.reply = (200, {"results": [{"code": "X", "result": "used before"}]})
+    promoreel.reply = (200, {"code": "X", "result": "used_before"})
     r = await visitor.post("/till", data={"code": "X", "amount": "480"})
-    assert "used before" in r.text
+    assert "Used before" in r.text and len(promoreel.calls) == 1  # refused: no use to report
+    usable = {"result": "usable", "results": [{"code": "X", "result": "counted"}]}  # both calls
+    promoreel.reply = (200, usable)
+    r = await visitor.post("/till", data={"code": "X", "amount": "480"})
+    assert "Counted" in r.text
+    assert [path for path, _ in promoreel.calls[1:]] == [
+        "/owner/v1/coupons/check", "/owner/v1/coupons/used",
+    ]  # fmt: skip
     _, body = promoreel.calls[-1]
     assert body and body["uses"][0]["amount"] == 480
 

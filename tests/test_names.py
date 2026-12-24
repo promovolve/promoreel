@@ -38,7 +38,6 @@ ALLOWED_BRAND = [
 # "stores", the verb: saving things
 ALLOWED_STORE = [
     "docs/data-retention.md: **Stored files.** Promoreel stores each uploaded file once, by its hash, and two organisations",
-    "docs/owner-integration.md: per member, and Promoreel stores only a hash of it per booking.",
     'src/promoreel/__main__.py: b.add_argument("--survey", action="store_true", help="its QR code opens the ad\'s survey")',
     "src/promoreel/ads.py: from promoreel import assets as asset_store",
     "src/promoreel/ads.py: await asset_store.hold(conn, shared=True)",

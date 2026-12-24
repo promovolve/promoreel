@@ -120,7 +120,8 @@ async def _close_locked(conn: AsyncConnection, org_id: UUID, stripe: Stripe | No
         f" where id in {members}",
         "update screens set removed_at = now() where removed_at is null"
         " and slot_id in (select id from slots where org_id = %(org)s)",
-        "update integrations set key_hash = 'closed:' || id where org_id = %(org)s",  # no key fits
+        "update integrations set key_hash = 'closed:' || id, old_key_hash = null"  # no key fits
+        " where org_id = %(org)s",
         "delete from side_requests where org_id = %(org)s and status = 'pending'",
         "delete from library where org_id = %(org)s",  # the shared files stay (assets)
         "update orgs set status = 'closed' where id = %(org)s",

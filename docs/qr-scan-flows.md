@@ -44,7 +44,7 @@ sequenceDiagram
     Promoreel-->>Phone: 302 to the retailer's scan page ?scan=SCAN_ID
     Phone->>Retailer: GET scan page ?scan=SCAN_ID
     alt shopper is logged in at the retailer
-        Retailer->>Promoreel: POST /owner/scans/SCAN_ID/member<br/>Bearer KEY, the member's opaque token
+        Retailer->>Promoreel: POST /owner/v1/scans/SCAN_ID/member<br/>Bearer KEY, the member's opaque token
         Promoreel->>Promoreel: over 15 min → 410, claimed by another token → 409,<br/>same token on this scan → the same answer again
         Promoreel->>Promoreel: hash the token with the booking, under a lock:<br/>first claim issues a coupon, a repeat gets the same one
         Promoreel-->>Retailer: booking, offer, brand's link, coupon (null without an offer)
@@ -53,7 +53,7 @@ sequenceDiagram
         Screen->>Screen: the ad's reply layer ("Coupon sent ✓"),<br/>only if that ad is still playing
         Retailer-->>Phone: coupon page (code, valid until, the brand's link)
     else not logged in
-        Retailer->>Promoreel: GET /owner/scans/SCAN_ID (Bearer KEY)
+        Retailer->>Promoreel: GET /owner/v1/scans/SCAN_ID (Bearer KEY)
         Promoreel-->>Retailer: booking, brand's link
         Retailer-->>Phone: "Log in to get this offer" + the brand's link
     end

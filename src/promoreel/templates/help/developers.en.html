@@ -1,0 +1,192 @@
+{{ toc([("build", "What you build"), ("flow", "How it fits together"), ("start", "Quick start"), ("scan", "A member scans"), ("survey", "Surveys"), ("till", "At the till"), ("errors", "Errors"), ("key", "Changing the key"), ("live", "Before going live")]) }}
+<p>For the developers of an owner: a business with screens, a member app or site, and tills. When a member scans the QR code on one of the owner's screens, your site gives them the advertiser's coupon, and your till reports its use.</p>
+<p>Every call, field and code: <a href="/static/owner-api.json">owner-api.json</a> (OpenAPI 3.1)</p>
+
+<section id="build"><h2>What you build</h2>
+<ol>
+  <li><b>A scan page</b> on your member site. The phone arrives there after a scan.</li>
+  <li><b>Calls from your server</b> to this API: claim the scan, get the coupon, show it.</li>
+  <li><b>The till</b>: check a coupon before giving the discount, then report that it was used.</li>
+</ol>
+<p>We never learn who the member is. You send a token that means nothing to us, and we keep only a hash of it, different for each booking.</p></section>
+
+<section id="flow"><h2>How it fits together</h2>
+<p>The phone and the till never call the API themselves. Your server is always in between, so the key never leaves it. Dashed lines are replies.</p>
+<h3>Connecting and booking</h3>
+{{ sequence("Connecting and booking", ["Owner", site, "Advertiser"], [
+  (0, 1, "Enter the scan page URL"),
+  (1, 0, "API key, shown once", "reply"),
+  (0, 1, "Set your coupon fields (optional)"),
+  (2, 1, "Book: coupon, your fields filled"),
+  (1, 0, "Ask for approval"),
+  (0, 1, "Approve"),
+  (1, 2, "Booked"),
+]) }}
+<h3>A member scans</h3>
+{{ sequence("A member scans", ["Member's phone", site, "Your server"], [
+  (0, 1, "Scan the QR code on the screen"),
+  (1, 0, "Go to your scan page, ?scan=ID", "reply"),
+  (0, 2, "Open the scan page, logged in"),
+  (2, 1, "POST /scans/{scan_id}/member"),
+  (1, 2, "The coupon", "reply"),
+  (2, 0, "Show the coupon", "reply"),
+]) }}
+<h3>At the till</h3>
+{{ sequence("At the till", ["Till", "Your server", site], [
+  (0, 1, "Coupon code"),
+  (1, 2, "POST /coupons/check"),
+  (2, 1, "usable", "reply"),
+  (1, 0, "Give the discount", "reply"),
+  (0, 0, "Discount and pay"),
+  (0, 1, "Amount paid, and when"),
+  (1, 2, "POST /coupons/used"),
+  (2, 1, "counted", "reply"),
+]) }}
+<h3>Refunds</h3>
+{{ sequence("Refunds", ["Till", "Your server", site], [
+  (0, 1, "Everything returned"),
+  (1, 2, "POST /coupons/undo"),
+  (2, 1, "undone", "reply"),
+]) }}</section>
+
+<section id="start"><h2>Quick start</h2>
+<p>An admin of the owner opens <kbd>Integration</kbd>, enters your scan page URL and presses <kbd>Turn on</kbd>. The key shows once: put it in your server's secrets. The scan page must be https; http works only on localhost or a private network address, for testing.</p>
+<p>Check the key:</p>
+<pre>curl -i -H "Authorization: Bearer $KEY" \
+  {{ base }}/scans/test</pre>
+<p><code>404</code> with <code>no_such_scan</code> means the key works. <code>401</code> means it doesn't.</p>
+<ul>
+  <li>Requests and replies are JSON. Every call needs the <code>Authorization: Bearer</code> header.</li>
+  <li>Call from your server only. The key must never reach a phone or a browser.</li>
+  <li>We may add fields and codes to version 1. Ignore the ones you don't know.</li>
+</ul></section>
+
+<section id="scan"><h2>A member scans</h2>
+<p>After a scan, the phone opens your scan page with the scan's ID added:</p>
+<pre>https://mart.example/scan?scan=SCAN_ID</pre>
+<h3>The member is logged in</h3>
+<pre>POST /owner/v1/scans/{scan_id}/member
+{"member": "9f2c4e8b71d0"}</pre>
+<p><code>member</code> is your token for them: 1 to 128 characters, the same on every scan. Never send their ID or email. A keyed hash works well:</p>
+<pre>import hashlib, hmac
+member = hmac.new(SECRET, str(member_id).encode(), hashlib.sha256).hexdigest()</pre>
+<p>The reply has the coupon. Show its code, its last day and a link to <code>destination</code>, the advertiser's page.</p>
+<pre>{
+  "booking": "5b0e7c1e-3a0c-4b53-9d0c-0c8b9a1f2e34",
+  "offer": {"title": "10% off Pocky", "code": "POCKY10", "fields": {}},
+  "destination": "https://advertiser.example/pocky",
+  "coupon": {"code": "POCKY10-7K3F9Q", "until": "2026-12-15T10:21:04+00:00"}
+}</pre>
+<ul>
+  <li>A member has one coupon per booking. Scanning again returns the same one.</li>
+  <li><code>offer</code> and <code>coupon</code> are <code>null</code> when the ad has no coupon: thank the member and show the link.</li>
+  <li>Claim within 15 minutes of the scan. One scan belongs to one member.</li>
+</ul>
+<h3>The visitor isn't logged in</h3>
+<pre>GET /owner/v1/scans/{scan_id}</pre>
+<p>Returns <code>booking</code> and <code>destination</code>, and claims nothing. Ask them to log in. You can keep the scan ID through the login and claim it after, within the 15 minutes.</p></section>
+
+<section id="survey"><h2>Surveys</h2>
+<p>Some ads ask questions first, and the coupon is the reward. The claim then returns:</p>
+<pre>"coupon": null,
+"questions": [
+  {"card": "q1", "text": "How often do you buy Pocky?", "choices": ["Weekly", "Monthly", "Rarely"]}
+]</pre>
+<p>Show the questions and send all the answers at once. Each is the position of the choice, counted from 1, as a string:</p>
+<pre>POST /owner/v1/scans/{scan_id}/answers
+{"member": "9f2c4e8b71d0", "answers": {"q1": "2"}}</pre>
+<p>The reply is the same as a claim's, with the coupon and an empty <code>questions</code>. Without a survey, <code>questions</code> is absent.</p></section>
+
+<section id="till"><h2>At the till</h2>
+<h3>1. Check before the discount</h3>
+<pre>POST /owner/v1/coupons/check
+{"code": "POCKY10-7K3F9Q"}</pre>
+<pre>{
+  "code": "POCKY10-7K3F9Q", "result": "usable",
+  "offer": {"title": "10% off Pocky", "code": "POCKY10", "fields": {}},
+  "until": "2026-12-15T10:21:04+00:00", "used_at": null
+}</pre>
+<p>Give the discount only when <code>result</code> is <code>usable</code>. The others are <code>used_before</code>, <code>expired</code> and <code>unknown</code>. A check records nothing and reserves nothing, so report the use straight after.</p>
+<h3>2. Report the use</h3>
+<pre>POST /owner/v1/coupons/used
+{"uses": [
+  {"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00", "amount": 480, "currency": "JPY"}
+]}</pre>
+<p>Send each use as it happens, or up to 1,000 in one call.</p>
+<ul>
+  <li><code>at</code>: when the till took it, with a UTC offset. It must be between the coupon's issue and now, give or take 5 minutes.</li>
+  <li><code>amount</code>: optional. What the customer paid, after the discount, as a whole number in the smallest unit: yen, or cents.</li>
+  <li><code>currency</code>: optional. If sent, it must be this site's currency.</li>
+</ul>
+<p>The reply has one result per use, in the same order:</p>
+<table>
+<thead><tr><th>result</th><th>Meaning</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td><code>counted</code></td><td>Recorded</td><td>Nothing</td></tr>
+<tr><td><code>already_counted</code></td><td>This same use was reported before</td><td>Nothing</td></tr>
+<tr><td><code>used_before</code></td><td>Used at another time, or with another amount. The first report stands</td><td>Look into it</td></tr>
+<tr><td><code>expired</code></td><td>Used after its last day</td><td>Look into it</td></tr>
+<tr><td><code>unknown</code></td><td>No such coupon at this owner</td><td>Check the code</td></tr>
+<tr><td><code>undone</code></td><td>This use was taken back after a refund</td><td>Nothing</td></tr>
+<tr><td><code>wrong_currency</code></td><td>Not this site's currency</td><td>Fix the till's setting</td></tr>
+<tr><td><code>bad</code></td><td>The code, time or amount is malformed, or the time is out of range</td><td>Fix the report</td></tr>
+</tbody></table>
+<h3>3. Take back a refunded use</h3>
+<pre>POST /owner/v1/coupons/undo
+{"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00"}</pre>
+<p>When the customer returns the whole purchase, send the coupon and the same <code>at</code> you reported. The use and its amount leave the advertiser's report, and the coupon works again until it expires. If only part is returned, send nothing.</p>
+<table>
+<thead><tr><th>result</th><th>Meaning</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td><code>undone</code></td><td>Taken back, now or by an earlier request</td><td>Nothing</td></tr>
+<tr><td><code>not_used</code></td><td>No use was reported with this time</td><td>Check <code>at</code>. If the use isn't reported yet, report it, then undo it again</td></tr>
+<tr><td><code>too_late</code></td><td>The report is final: 9 days after the last coupon of the booking can expire</td><td>Nothing: the use stays</td></tr>
+<tr><td><code>unknown</code></td><td>No such coupon at this owner</td><td>Check the code</td></tr>
+</tbody></table>
+<p>We count uses and don't move the discount's money. Who bears it is agreed between the owner and the advertiser.</p>
+<h3>Your own coupon fields</h3>
+<p>A title such as “10% off” doesn't tell a till what to do. On the Integration page, under <kbd>Coupon fields</kbd>, an admin lists what your till needs: up to 10 fields, each text, a whole number, or digits of a set length. Advertisers fill them in with the coupon, and you get them in <code>offer.fields</code> with every claim and check:</p>
+<pre>"offer": {
+  "title": "10% off Pocky", "code": "POCKY10",
+  "fields": {"jan_code": "4901234567894", "discount_yen": 30}
+}</pre>
+<p>Without fields of your own, <code>fields</code> is <code>{}</code>. A field you add later is missing from bookings already agreed. The advertiser types the values, so check them on your side before you take money off.</p></section>
+
+<section id="errors"><h2>Errors</h2>
+<pre>{"error": "This scan is more than 15 minutes old.", "code": "scan_expired"}</pre>
+<p>Every error has this shape. Act on <code>code</code>; the text is for your log and may change.</p>
+<table>
+<thead><tr><th>HTTP</th><th>code</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>400</td><td><code>bad_request</code></td><td>Fix the body</td></tr>
+<tr><td>400</td><td><code>bad_answers</code></td><td>Show the questions again</td></tr>
+<tr><td>401</td><td><code>unknown_key</code></td><td>Check the key</td></tr>
+<tr><td>404</td><td><code>no_such_scan</code></td><td>Ask the member to scan the screen again</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>Fix the address</td></tr>
+<tr><td>405</td><td><code>method_not_allowed</code></td><td>Fix the method</td></tr>
+<tr><td>409</td><td><code>scan_claimed</code></td><td>Ask the member to scan the screen again</td></tr>
+<tr><td>409</td><td><code>scan_not_claimed</code></td><td>Claim the scan first, with the same token</td></tr>
+<tr><td>409</td><td><code>no_questions</code></td><td>Don't send answers for this scan</td></tr>
+<tr><td>410</td><td><code>scan_expired</code></td><td>Ask the member to scan the screen again</td></tr>
+<tr><td>413</td><td><code>too_large</code></td><td>Send 1 MiB or less</td></tr>
+<tr><td>429</td><td><code>too_many_requests</code></td><td>Wait for <code>Retry-After</code> seconds, then retry. The limit is 1,200 calls a minute</td></tr>
+<tr><td>500</td><td><code>internal_error</code></td><td>Retry later</td></tr>
+<tr><td>503</td><td><code>unavailable</code></td><td>Wait for <code>Retry-After</code> seconds, then retry</td></tr>
+</tbody></table>
+<p>If a reply doesn't arrive, send the same request again: no call counts twice. When reporting a use, keep the same <code>at</code> and <code>amount</code>. Set a timeout of about 5 seconds, and queue the till's reports so that none is lost.</p></section>
+
+<section id="key"><h2>Changing the key</h2>
+<p><kbd>Rotate key</kbd> on the Integration page shows a new key. The old one works for 24 more hours, so you can change your server without a break. If you rotate again within that time, the first key keeps working and the one in between stops.</p>
+<p>If the key leaked, also press <kbd>Stop the old key now</kbd>.</p></section>
+
+<section id="live"><h2>Before going live</h2>
+<ul>
+  <li>The scan page works for logged-in and logged-out visitors</li>
+  <li>The member token is a keyed hash, the same on every scan</li>
+  <li>The key is only on the server</li>
+  <li>A survey shows its questions and sends the answers</li>
+  <li><code>404</code>, <code>409</code> and <code>410</code> on the scan page ask the member to scan again</li>
+  <li>The till checks first, and refuses anything but <code>usable</code></li>
+  <li>Reports that fail are kept and sent again</li>
+  <li>One real scan went through to <code>counted</code></li>
+</ul></section>

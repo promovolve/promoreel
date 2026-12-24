@@ -1,0 +1,290 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Owner API",
+    "version": "1",
+    "description": "Connects an owner's member site or app, and its till, to its screens. Called from the owner's server only, never from a browser or phone. Requests and replies are JSON. New fields and new codes may be added within version 1: ignore what you don't know. An address the API doesn't have answers 404 not_found, and a method it doesn't have 405 method_not_allowed."
+  },
+  "servers": [{"url": "/owner/v1", "description": "On the host that serves this file"}],
+  "security": [{"key": []}],
+  "paths": {
+    "/scans/{scan_id}": {
+      "get": {
+        "operationId": "lookUpScan",
+        "summary": "Look up a scan for someone who isn't logged in",
+        "description": "Claims nothing and issues nothing. Works whatever the scan's age.",
+        "parameters": [{"$ref": "#/components/parameters/scan_id"}],
+        "responses": {
+          "200": {"description": "The scan", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Scan"}}}},
+          "401": {"$ref": "#/components/responses/401"},
+          "404": {"$ref": "#/components/responses/404"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    },
+    "/scans/{scan_id}/member": {
+      "post": {
+        "operationId": "claimScan",
+        "summary": "Claim a scan for a logged-in member",
+        "description": "Issues the member's coupon, or returns the questions to ask first. The same member gets the same coupon on every scan of one booking. Safe to retry with the same token.",
+        "parameters": [{"$ref": "#/components/parameters/scan_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {
+          "schema": {"$ref": "#/components/schemas/ClaimRequest"},
+          "example": {"member": "9f2c4e8b71d0"}
+        }}},
+        "responses": {
+          "200": {"description": "The offer, with the coupon or the questions", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Claim"}}}},
+          "400": {"$ref": "#/components/responses/400"},
+          "401": {"$ref": "#/components/responses/401"},
+          "404": {"$ref": "#/components/responses/404"},
+          "409": {"$ref": "#/components/responses/409"},
+          "410": {"$ref": "#/components/responses/410"},
+          "413": {"$ref": "#/components/responses/413"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    },
+    "/scans/{scan_id}/answers": {
+      "post": {
+        "operationId": "answerScan",
+        "summary": "Send a member's survey answers and get the coupon",
+        "description": "Only after claiming the scan with the same token. Answers every question at once. Safe to retry: a member who has answered gets the same coupon again.",
+        "parameters": [{"$ref": "#/components/parameters/scan_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {
+          "schema": {"$ref": "#/components/schemas/AnswerRequest"},
+          "example": {"member": "9f2c4e8b71d0", "answers": {"q1": "2"}}
+        }}},
+        "responses": {
+          "200": {"description": "The coupon", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Claim"}}}},
+          "400": {"$ref": "#/components/responses/400"},
+          "401": {"$ref": "#/components/responses/401"},
+          "404": {"$ref": "#/components/responses/404"},
+          "409": {"$ref": "#/components/responses/409"},
+          "410": {"$ref": "#/components/responses/410"},
+          "413": {"$ref": "#/components/responses/413"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    },
+    "/coupons/check": {
+      "post": {
+        "operationId": "checkCoupon",
+        "summary": "Ask whether a coupon can be used now",
+        "description": "Call it before the till gives the discount. Records nothing and reserves nothing: report the use straight after.",
+        "requestBody": {"required": true, "content": {"application/json": {
+          "schema": {"$ref": "#/components/schemas/CheckRequest"},
+          "example": {"code": "POCKY10-7K3F9Q"}
+        }}},
+        "responses": {
+          "200": {"description": "Whether it can be used", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Check"}}}},
+          "400": {"$ref": "#/components/responses/400"},
+          "401": {"$ref": "#/components/responses/401"},
+          "413": {"$ref": "#/components/responses/413"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    },
+    "/coupons/used": {
+      "post": {
+        "operationId": "reportUses",
+        "summary": "Report used coupons",
+        "description": "One result per use, in order. Safe to retry with the same body: a use already recorded answers already_counted.",
+        "requestBody": {"required": true, "content": {"application/json": {
+          "schema": {"$ref": "#/components/schemas/UsesRequest"},
+          "example": {"uses": [{"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00", "amount": 480, "currency": "JPY"}]}
+        }}},
+        "responses": {
+          "200": {"description": "One result per use", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UseResults"}}}},
+          "400": {"$ref": "#/components/responses/400"},
+          "401": {"$ref": "#/components/responses/401"},
+          "413": {"$ref": "#/components/responses/413"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    },
+    "/coupons/undo": {
+      "post": {
+        "operationId": "undoUse",
+        "summary": "Take back a reported use after a full refund",
+        "description": "Removes the use and its amount from the advertiser's report. The coupon can be used again until it expires. Safe to retry.",
+        "requestBody": {"required": true, "content": {"application/json": {
+          "schema": {"$ref": "#/components/schemas/UndoRequest"},
+          "example": {"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00"}
+        }}},
+        "responses": {
+          "200": {"description": "Whether it was taken back", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Undone"}}}},
+          "400": {"$ref": "#/components/responses/400"},
+          "401": {"$ref": "#/components/responses/401"},
+          "413": {"$ref": "#/components/responses/413"},
+          "429": {"$ref": "#/components/responses/429"},
+          "500": {"$ref": "#/components/responses/500"},
+          "503": {"$ref": "#/components/responses/503"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {"type": "http", "scheme": "bearer", "description": "The API key from the Integration page. Keep it on the server."}
+    },
+    "parameters": {
+      "scan_id": {"name": "scan_id", "in": "path", "required": true, "description": "The scan parameter the phone arrived with on your scan page. URL-encode it.", "schema": {"type": "string"}}
+    },
+    "responses": {
+      "400": {"description": "bad_request: the body isn't what the call takes. bad_answers: the answers don't match the questions; the error text says how.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "401": {"description": "unknown_key: the key is missing, wrong or no longer valid.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "404": {"description": "no_such_scan: no such scan on your screens. not_found: no such address.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "409": {"description": "scan_claimed: another member claimed this scan. scan_not_claimed: answers from a member who didn't claim it. no_questions: this scan has no survey.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "410": {"description": "scan_expired: the scan is more than 15 minutes old.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "413": {"description": "too_large: the body is over 1 MiB.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "429": {"description": "too_many_requests: over 1200 calls in a minute. Wait for Retry-After, then retry.", "headers": {"Retry-After": {"required": true, "description": "Seconds to wait", "schema": {"type": "integer"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "500": {"description": "internal_error: a fault on our side. Every call is safe to retry.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "503": {"description": "unavailable: the service can't answer right now. Wait for Retry-After, then retry.", "headers": {"Retry-After": {"required": true, "description": "Seconds to wait", "schema": {"type": "integer"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error", "code"],
+        "properties": {
+          "error": {"type": "string", "description": "What went wrong, in English, for a log. It may be reworded: act on code."},
+          "code": {"type": "string", "enum": ["bad_request", "bad_answers", "unknown_key", "no_such_scan", "not_found", "method_not_allowed", "scan_claimed", "scan_not_claimed", "no_questions", "scan_expired", "too_large", "too_many_requests", "internal_error", "unavailable"]}
+        }
+      },
+      "Member": {
+        "type": "string", "minLength": 1, "maxLength": 128,
+        "description": "Your opaque token for the member: the same on every scan, and never their ID or email. For example HMAC-SHA256(your secret, member id)."
+      },
+      "Offer": {
+        "type": "object",
+        "required": ["title", "code", "fields"],
+        "properties": {
+          "title": {"type": "string", "description": "What the coupon gives, in the advertiser's words", "examples": ["10% off Pocky"]},
+          "code": {"type": ["string", "null"], "description": "The advertiser's own code, the same for every member"},
+          "fields": {"type": "object", "description": "The fields you defined on the Integration page, by key, as the advertiser filled them in: text and digits as strings, whole numbers as integers. A blank optional field is left out, and one you add later is missing from older bookings", "additionalProperties": {"type": ["string", "integer"]}, "examples": [{"jan_code": "4901234567894", "discount_yen": 30}]}
+        }
+      },
+      "Coupon": {
+        "type": "object",
+        "required": ["code", "until"],
+        "properties": {
+          "code": {"type": "string", "description": "This member's coupon code: the advertiser's code, a hyphen and 6 characters, or just the 6", "examples": ["POCKY10-7K3F9Q"]},
+          "until": {"type": "string", "format": "date-time", "description": "Valid until"}
+        }
+      },
+      "Question": {
+        "type": "object",
+        "required": ["card", "text", "choices"],
+        "properties": {
+          "card": {"type": "string", "description": "The question's key in answers"},
+          "text": {"type": "string"},
+          "choices": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "Scan": {
+        "type": "object",
+        "required": ["booking", "destination"],
+        "properties": {
+          "booking": {"type": "string", "format": "uuid", "description": "The booking whose ad was scanned"},
+          "destination": {"type": "string", "description": "The advertiser's page, to show as a link"}
+        }
+      },
+      "ClaimRequest": {
+        "type": "object",
+        "required": ["member"],
+        "properties": {"member": {"$ref": "#/components/schemas/Member"}}
+      },
+      "AnswerRequest": {
+        "type": "object",
+        "required": ["member", "answers"],
+        "properties": {
+          "member": {"$ref": "#/components/schemas/Member"},
+          "answers": {
+            "type": "object",
+            "description": "One entry per question: its card, and the position of the choice counted from 1, as a string",
+            "additionalProperties": {"type": "string", "pattern": "^[1-9][0-9]*$"}
+          }
+        }
+      },
+      "Claim": {
+        "type": "object",
+        "required": ["booking", "offer", "destination", "coupon"],
+        "properties": {
+          "booking": {"type": "string", "format": "uuid", "description": "The booking whose ad was scanned"},
+          "offer": {"oneOf": [{"$ref": "#/components/schemas/Offer"}, {"type": "null"}], "description": "null when the ad has no coupon"},
+          "destination": {"type": "string", "description": "The advertiser's page, to show as a link"},
+          "coupon": {"oneOf": [{"$ref": "#/components/schemas/Coupon"}, {"type": "null"}], "description": "null when the ad has no coupon, or the questions must be answered first"},
+          "questions": {"type": "array", "items": {"$ref": "#/components/schemas/Question"}, "description": "Only for a survey: the questions to ask, or empty once answered"}
+        }
+      },
+      "CheckRequest": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {"code": {"type": "string", "minLength": 1, "maxLength": 128, "description": "As typed or scanned: spaces and lower case are fine"}}
+      },
+      "Check": {
+        "type": "object",
+        "required": ["code", "result", "offer", "until", "used_at"],
+        "properties": {
+          "code": {"type": "string", "description": "As you sent it"},
+          "result": {"type": "string", "enum": ["usable", "used_before", "expired", "unknown"]},
+          "offer": {"oneOf": [{"$ref": "#/components/schemas/Offer"}, {"type": "null"}], "description": "null when unknown"},
+          "until": {"type": ["string", "null"], "format": "date-time", "description": "null when unknown"},
+          "used_at": {"type": ["string", "null"], "format": "date-time", "description": "When it was used, if it was"}
+        }
+      },
+      "UndoRequest": {
+        "type": "object",
+        "required": ["code", "at"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1, "maxLength": 128, "description": "As typed or scanned: spaces and lower case are fine"},
+          "at": {"type": "string", "format": "date-time", "description": "The same time the use was reported with"}
+        }
+      },
+      "Undone": {
+        "type": "object",
+        "required": ["code", "result"],
+        "properties": {
+          "code": {"type": "string", "description": "As you sent it"},
+          "result": {"type": "string", "enum": ["undone", "not_used", "too_late", "unknown"]}
+        }
+      },
+      "Use": {
+        "type": "object",
+        "required": ["code", "at"],
+        "properties": {
+          "code": {"type": "string", "description": "As typed or scanned: spaces and lower case are fine"},
+          "at": {"type": "string", "format": "date-time", "description": "When the till took it, with an offset. Between the coupon's issue and now, give or take 5 minutes"},
+          "amount": {"type": ["integer", "null"], "minimum": 0, "exclusiveMaximum": 1000000000000, "description": "What the customer paid, after the discount, in the currency's minor units (yen, or cents)"},
+          "currency": {"type": ["string", "null"], "description": "ISO 4217. When sent, it must be the site's currency"}
+        }
+      },
+      "UsesRequest": {
+        "type": "object",
+        "required": ["uses"],
+        "properties": {"uses": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/components/schemas/Use"}}}
+      },
+      "UseResults": {
+        "type": "object",
+        "required": ["results"],
+        "properties": {"results": {"type": "array", "items": {
+          "type": "object",
+          "required": ["code", "result"],
+          "properties": {
+            "code": {"type": ["string", "null"], "description": "As you sent it; null if it wasn't a string"},
+            "result": {"type": "string", "enum": ["counted", "already_counted", "used_before", "expired", "unknown", "wrong_currency", "undone", "bad"]}
+          }
+        }}}
+      }
+    }
+  }
+}

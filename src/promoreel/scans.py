@@ -33,7 +33,11 @@ class ScanNotFoundError(ClaimError):
 
 
 class ScanNotClaimedError(ClaimError):
-    """An answer for a scan this member didn't claim, or whose booking asks nothing (409)."""
+    """An answer for a scan this member didn't claim (409)."""
+
+
+class NoQuestionsError(ScanNotClaimedError):
+    pass
 
 
 class AnswersError(ValueError):
@@ -205,7 +209,7 @@ async def answer_scan(
     if s.token != key:
         raise ScanNotClaimedError("This scan was not claimed by this member.")
     if not s.survey:
-        raise ScanNotClaimedError("This scan's booking asks no question.")
+        raise NoQuestionsError("This scan's booking asks no question.")
     await conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (key,))
     if await _answered(conn, s.booking, key):
         return s.claim(await _coupon_of(conn, s.booking, key), [])
@@ -269,7 +273,7 @@ async def _scan_for_update(
     cur = await conn.execute(
         "select s.id, s.member_token, s.at > coalesce(%s::timestamptz, now()) - %s, "
         "l.booking_id, l.screen_id, t.id, "
-        "l.destination, b.offer_title, b.offer_code, b.coupon_days, s.coupon_code, "
+        "l.destination, b.offer_title, b.offer_code, b.coupon_days, b.offer_fields, s.coupon_code, "
         "s.coupon_until, "
         "round(extract(epoch from coalesce(%s::timestamptz, now()) - s.at)::numeric, 1)::float8, "
         "b.survey, c.creative, c.ad_parameters "
@@ -279,8 +283,8 @@ async def _scan_for_update(
     row = await cur.fetchone()
     if not row:
         raise ScanNotFoundError("No such scan.")
-    row_id, token, fresh, booking, screen, slot, destination, title, code, days, *rest = row
-    offer = Offer(title, code, days) if title else None
+    row_id, token, fresh, booking, screen, slot, destination, title, code, days, fields, *rest = row
+    offer = Offer(title, code, days, fields) if title else None
     return _Scan(row_id, token, fresh, booking, screen, slot, destination, offer, *rest)
 
 

@@ -3,7 +3,7 @@ commits."""
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any, cast
 from uuid import UUID
@@ -30,6 +30,13 @@ class Offer:
     title: str
     code: str | None = None
     days: int = 14  # each member's coupon is valid this long from its claim
+    # the owner's own fields, filled in: [{"key", "name", "value"}] (coupon_fields.fit)
+    fields: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+
+    def json(self) -> dict[str, Any]:
+        """As the owner's server gets it."""
+        values = {f["key"]: f["value"] for f in self.fields}
+        return {"title": self.title, "code": self.code, "fields": values}
 
 
 def _till_safe(code: str | None) -> str | None:
@@ -135,8 +142,8 @@ async def book(
     cur = await conn.execute(
         "insert into bookings "
         "(slot_id, daypart_id, creative, first_day, last_day, offer_title, offer_code,"
-        " coupon_days, survey, vars) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+        " coupon_days, survey, vars, offer_fields) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
         (
             slot_id,
             daypart_id,
@@ -148,6 +155,7 @@ async def book(
             offer.days if offer else 14,
             survey,
             Jsonb(vars or {}),
+            Jsonb(offer.fields if offer else []),
         ),
     )
     row = await cur.fetchone()

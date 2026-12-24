@@ -1,0 +1,192 @@
+{{ toc([("build", "開発するもの"), ("flow", "全体の流れ"), ("start", "はじめに"), ("scan", "会員がスキャンしたとき"), ("survey", "アンケート"), ("till", "レジでの利用"), ("errors", "エラー"), ("key", "キーの変更"), ("live", "公開前の確認")]) }}
+<p>画面、会員アプリ（または会員サイト）、レジをお持ちのオーナーの、開発担当者向けのガイドです。会員がオーナーの画面のQRコードをスキャンすると、貴社のサイトで広告主のクーポンを渡し、レジで使われたことを報告できます。</p>
+<p>すべての呼び出し、項目、コードの仕様： <a href="/static/owner-api.json">owner-api.json</a> (OpenAPI 3.1)</p>
+
+<section id="build"><h2>開発するもの</h2>
+<ol>
+  <li><b>スキャンページ</b>（会員サイト内）。スキャンした人のスマートフォンがここに移動します。</li>
+  <li><b>サーバーからのAPI呼び出し</b>。スキャンを会員に結びつけ、受け取ったクーポンを表示します。</li>
+  <li><b>レジ</b>。値引きの前にクーポンを確認し、使われたら報告します。</li>
+</ol>
+<p>会員が誰なのかは、当サービスには伝わりません。送っていただくのは当サービスには意味のわからないトークンで、保存するのは予約ごとに異なるハッシュだけです。</p></section>
+
+<section id="flow"><h2>全体の流れ</h2>
+<p>スマートフォンとレジがAPIを直接呼び出すことはありません。必ず貴社のサーバーが間に入るので、キーはサーバーの外に出ません。点線は応答です。</p>
+<h3>連携と申込</h3>
+{{ sequence("連携と申込", ["オーナー", site, "広告主"], [
+  (0, 1, "スキャンページのURLを登録"),
+  (1, 0, "APIキー（一度だけ表示）", "reply"),
+  (0, 1, "クーポンの項目を設定（任意）"),
+  (2, 1, "クーポンと項目を入力して申込"),
+  (1, 0, "承認を依頼"),
+  (0, 1, "承認"),
+  (1, 2, "掲載が決まる"),
+]) }}
+<h3>会員がスキャンしたとき</h3>
+{{ sequence("会員がスキャンしたとき", ["会員のスマートフォン", site, "貴社のサーバー"], [
+  (0, 1, "画面のQRコードをスキャン"),
+  (1, 0, "スキャンページへ移動（?scan=ID）", "reply"),
+  (0, 2, "スキャンページを開く（ログイン中）"),
+  (2, 1, "POST /scans/{scan_id}/member"),
+  (1, 2, "クーポン", "reply"),
+  (2, 0, "クーポンを表示", "reply"),
+]) }}
+<h3>レジでの利用</h3>
+{{ sequence("レジでの利用", ["レジ", "貴社のサーバー", site], [
+  (0, 1, "クーポンのコード"),
+  (1, 2, "POST /coupons/check"),
+  (2, 1, "usable", "reply"),
+  (1, 0, "値引きできます", "reply"),
+  (0, 0, "値引きして会計"),
+  (0, 1, "支払額と時刻"),
+  (1, 2, "POST /coupons/used"),
+  (2, 1, "counted", "reply"),
+]) }}
+<h3>返金</h3>
+{{ sequence("返金", ["レジ", "貴社のサーバー", site], [
+  (0, 1, "全部を返品"),
+  (1, 2, "POST /coupons/undo"),
+  (2, 1, "undone", "reply"),
+]) }}</section>
+
+<section id="start"><h2>はじめに</h2>
+<p>オーナーの管理者が<kbd>連携</kbd>を開き、スキャンページのURLを入れて<kbd>オンにする</kbd>を押します。キーは一度しか表示されないので、サーバーの秘密情報として保管してください。スキャンページはhttpsが必須です。httpは、テスト用にlocalhostとプライベートネットワークのアドレスでのみ使えます。</p>
+<p>キーを確認します。</p>
+<pre>curl -i -H "Authorization: Bearer $KEY" \
+  {{ base }}/scans/test</pre>
+<p><code>404</code>で<code>no_such_scan</code>が返れば、キーは有効です。<code>401</code>なら無効です。</p>
+<ul>
+  <li>リクエストも応答もJSONです。すべての呼び出しに<code>Authorization: Bearer</code>ヘッダーが必要です。</li>
+  <li>呼び出しはサーバーからのみ行ってください。キーをスマートフォンやブラウザーに渡してはいけません。</li>
+  <li>バージョン1のまま、項目やコードを追加することがあります。知らないものは無視してください。</li>
+</ul></section>
+
+<section id="scan"><h2>会員がスキャンしたとき</h2>
+<p>スキャンすると、スキャンIDの付いたURLでスキャンページが開きます。</p>
+<pre>https://mart.example/scan?scan=SCAN_ID</pre>
+<h3>ログインしている場合</h3>
+<pre>POST /owner/v1/scans/{scan_id}/member
+{"member": "9f2c4e8b71d0"}</pre>
+<p><code>member</code>は会員を表すトークンです。1〜128文字で、同じ会員には毎回同じ値を送ります。会員IDやメールアドレスは送らないでください。鍵付きハッシュが適しています。</p>
+<pre>import hashlib, hmac
+member = hmac.new(SECRET, str(member_id).encode(), hashlib.sha256).hexdigest()</pre>
+<p>応答にクーポンが入っています。コード、有効期限、広告主のページ（<code>destination</code>）へのリンクを表示してください。</p>
+<pre>{
+  "booking": "5b0e7c1e-3a0c-4b53-9d0c-0c8b9a1f2e34",
+  "offer": {"title": "10% off Pocky", "code": "POCKY10", "fields": {}},
+  "destination": "https://advertiser.example/pocky",
+  "coupon": {"code": "POCKY10-7K3F9Q", "until": "2026-12-15T10:21:04+00:00"}
+}</pre>
+<ul>
+  <li>クーポンは1つの予約につき会員1人に1枚です。もう一度スキャンしても同じクーポンが返ります。</li>
+  <li>クーポンのない広告では、<code>offer</code>と<code>coupon</code>が<code>null</code>です。お礼とリンクを表示してください。</li>
+  <li>スキャンから15分以内に呼び出してください。1回のスキャンは会員1人だけのものです。</li>
+</ul>
+<h3>ログインしていない場合</h3>
+<pre>GET /owner/v1/scans/{scan_id}</pre>
+<p><code>booking</code>と<code>destination</code>だけが返り、クーポンは発行されません。ログインを案内してください。スキャンIDを保持しておけば、15分以内ならログイン後に発行できます。</p></section>
+
+<section id="survey"><h2>アンケート</h2>
+<p>質問に答えるとクーポンがもらえる広告もあります。その場合は次のように返ります。</p>
+<pre>"coupon": null,
+"questions": [
+  {"card": "q1", "text": "How often do you buy Pocky?", "choices": ["Weekly", "Monthly", "Rarely"]}
+]</pre>
+<p>質問を表示し、すべての回答をまとめて送ります。回答は、選んだ選択肢の番号（1から数えた文字列）です。</p>
+<pre>POST /owner/v1/scans/{scan_id}/answers
+{"member": "9f2c4e8b71d0", "answers": {"q1": "2"}}</pre>
+<p>応答は同じ形で、クーポンと空の<code>questions</code>が入ります。アンケートのない広告には<code>questions</code>がありません。</p></section>
+
+<section id="till"><h2>レジでの利用</h2>
+<h3>1. 値引きの前に確認する</h3>
+<pre>POST /owner/v1/coupons/check
+{"code": "POCKY10-7K3F9Q"}</pre>
+<pre>{
+  "code": "POCKY10-7K3F9Q", "result": "usable",
+  "offer": {"title": "10% off Pocky", "code": "POCKY10", "fields": {}},
+  "until": "2026-12-15T10:21:04+00:00", "used_at": null
+}</pre>
+<p><code>result</code>が<code>usable</code>のときだけ値引きしてください。ほかに<code>used_before</code>（使用済み）、<code>expired</code>（期限切れ）、<code>unknown</code>（該当なし）があります。確認しただけでは記録も確保もされないので、使ったらすぐに報告してください。</p>
+<h3>2. 利用を報告する</h3>
+<pre>POST /owner/v1/coupons/used
+{"uses": [
+  {"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00", "amount": 480, "currency": "JPY"}
+]}</pre>
+<p>使われるたびに送るか、1回に1,000件までまとめて送ります。</p>
+<ul>
+  <li><code>at</code>：レジで使われた時刻。UTCとの時差を付けます。クーポンの発行から現在までの時刻で、前後5分のずれまで受け付けます。</li>
+  <li><code>amount</code>：任意。お客様が実際に支払った額（値引き後の合計）を、通貨の最小単位（円、セントなど）の整数で送ります。</li>
+  <li><code>currency</code>：任意。送る場合は、このサイトの通貨と同じにしてください。</li>
+</ul>
+<p>応答には、送った順に1件ずつ結果が入ります。</p>
+<table>
+<thead><tr><th>result</th><th>意味</th><th>対応</th></tr></thead>
+<tbody>
+<tr><td><code>counted</code></td><td>記録しました</td><td>不要</td></tr>
+<tr><td><code>already_counted</code></td><td>同じ利用が報告済みです</td><td>不要</td></tr>
+<tr><td><code>used_before</code></td><td>別の時刻または金額で使用済みです。最初の報告が有効です</td><td>確認してください</td></tr>
+<tr><td><code>expired</code></td><td>有効期限後の利用です</td><td>確認してください</td></tr>
+<tr><td><code>unknown</code></td><td>このオーナーに該当するクーポンがありません</td><td>コードを確認してください</td></tr>
+<tr><td><code>undone</code></td><td>返金で取り消し済みの利用です</td><td>不要</td></tr>
+<tr><td><code>wrong_currency</code></td><td>このサイトの通貨ではありません</td><td>レジの設定を直してください</td></tr>
+<tr><td><code>bad</code></td><td>コード、時刻、金額の形式が違うか、時刻が範囲外です</td><td>報告の内容を直してください</td></tr>
+</tbody></table>
+<h3>3. 返金したら取り消す</h3>
+<pre>POST /owner/v1/coupons/undo
+{"code": "POCKY10-7K3F9Q", "at": "2026-12-03T18:05:00+09:00"}</pre>
+<p>お客様がお買い上げの全部を返品したときは、クーポンのコードと、報告したときと同じ<code>at</code>を送ります。利用と金額が広告主のレポートから消え、クーポンは有効期限までもう一度使えます。一部だけの返品では何も送らないでください。</p>
+<table>
+<thead><tr><th>result</th><th>意味</th><th>対応</th></tr></thead>
+<tbody>
+<tr><td><code>undone</code></td><td>取り消しました（以前のリクエストで取り消し済みの場合も同じ）</td><td>不要</td></tr>
+<tr><td><code>not_used</code></td><td>この時刻で報告された利用がありません</td><td><code>at</code>を確認してください。未報告の利用なら、報告してからもう一度取り消してください</td></tr>
+<tr><td><code>too_late</code></td><td>レポートが確定しています（予約の最後のクーポンが期限切れになりうる日の9日後）</td><td>不要。利用は残ります</td></tr>
+<tr><td><code>unknown</code></td><td>このオーナーに該当するクーポンがありません</td><td>コードを確認してください</td></tr>
+</tbody></table>
+<p>当サービスは利用回数を数えるだけで、値引き分のお金は扱いません。負担についてはオーナーと広告主の間で取り決めてください。</p>
+<h3>クーポンの項目を追加する</h3>
+<p>「10%引き」という名前だけでは、レジで値引きを計算できません。連携ページの<kbd>クーポンの項目</kbd>で、レジに必要な項目を管理者が設定します。項目は10個までで、形式は文字、整数、桁数を決めた数字です。広告主がクーポンと一緒に入力し、会員のスキャン時とクーポンの確認時に<code>offer.fields</code>で返ります。</p>
+<pre>"offer": {
+  "title": "10% off Pocky", "code": "POCKY10",
+  "fields": {"jan_code": "4901234567894", "discount_yen": 30}
+}</pre>
+<p>項目を設定していなければ、<code>fields</code>は<code>{}</code>です。後から追加した項目は、すでに決まった予約には入りません。値は広告主が入力するので、値引きの前に貴社側でも確認してください。</p></section>
+
+<section id="errors"><h2>エラー</h2>
+<pre>{"error": "This scan is more than 15 minutes old.", "code": "scan_expired"}</pre>
+<p>エラーはすべてこの形です。処理は<code>code</code>で判断してください。文章はログ用で、変わることがあります。</p>
+<table>
+<thead><tr><th>HTTP</th><th>code</th><th>対応</th></tr></thead>
+<tbody>
+<tr><td>400</td><td><code>bad_request</code></td><td>リクエストの本文を直してください</td></tr>
+<tr><td>400</td><td><code>bad_answers</code></td><td>質問をもう一度表示してください</td></tr>
+<tr><td>401</td><td><code>unknown_key</code></td><td>キーを確認してください</td></tr>
+<tr><td>404</td><td><code>no_such_scan</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>URLを直してください</td></tr>
+<tr><td>405</td><td><code>method_not_allowed</code></td><td>メソッドを直してください</td></tr>
+<tr><td>409</td><td><code>scan_claimed</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>409</td><td><code>scan_not_claimed</code></td><td>先に同じトークンでスキャンを会員に結びつけてください</td></tr>
+<tr><td>409</td><td><code>no_questions</code></td><td>このスキャンには回答を送らないでください</td></tr>
+<tr><td>410</td><td><code>scan_expired</code></td><td>画面をもう一度スキャンするよう案内してください</td></tr>
+<tr><td>413</td><td><code>too_large</code></td><td>1 MiB以下にしてください</td></tr>
+<tr><td>429</td><td><code>too_many_requests</code></td><td><code>Retry-After</code>の秒数だけ待って再送してください。上限は1分間に1,200回です</td></tr>
+<tr><td>500</td><td><code>internal_error</code></td><td>時間をおいて再送してください</td></tr>
+<tr><td>503</td><td><code>unavailable</code></td><td><code>Retry-After</code>の秒数だけ待って再送してください</td></tr>
+</tbody></table>
+<p>応答が届かないときは、同じリクエストをもう一度送ってください。二重に数えられることはありません。利用の報告では、<code>at</code>と<code>amount</code>を同じ値のままにしてください。タイムアウトは5秒程度にし、レジの報告は失われないようキューに入れてください。</p></section>
+
+<section id="key"><h2>キーの変更</h2>
+<p>連携ページの<kbd>キーを再発行</kbd>で新しいキーが表示されます。以前のキーはその後24時間使えるので、止めずに切り替えられます。その間にもう一度再発行すると、最初のキーは使えるまま、途中のキーが無効になります。</p>
+<p>キーが漏れた場合は、<kbd>以前のキーを今すぐ止める</kbd>も押してください。</p></section>
+
+<section id="live"><h2>公開前の確認</h2>
+<ul>
+  <li>ログインしている人にも、していない人にも、スキャンページが正しく動く</li>
+  <li>会員トークンは鍵付きハッシュで、毎回同じ値になる</li>
+  <li>キーはサーバーだけにある</li>
+  <li>アンケートの質問を表示し、回答を送れる</li>
+  <li>スキャンページで<code>404</code>、<code>409</code>、<code>410</code>が返ったら、もう一度スキャンするよう案内する</li>
+  <li>レジで先に確認し、<code>usable</code>以外は断る</li>
+  <li>失敗した報告を保存して再送する</li>
+  <li>実際のスキャンから<code>counted</code>まで一度通した</li>
+</ul></section>

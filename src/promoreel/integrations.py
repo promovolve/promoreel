@@ -1,8 +1,10 @@
 """Owners: a scan of their slots' screens lands on their scan page, and their server calls
 back with a key for a logged-in member. Functions take `conn`, never commit."""
 
+import ipaddress
 import secrets
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from psycopg import AsyncConnection
@@ -10,7 +12,6 @@ from psycopg import AsyncConnection
 from datetime import datetime
 
 from promoreel.accounts import Org
-from promoreel.creatives import HTTP
 from promoreel.screens import hash_secret as _hash
 
 
@@ -18,6 +19,7 @@ class IntegrationError(ValueError):
     pass
 
 
+OLD_KEY = "24 hours"  # how long the key before a rotation still works
 RUNNING = "Your slots have bookings running. Turn it on when they end."
 
 
@@ -26,11 +28,32 @@ class Integration:
     id: UUID
     name: str
     scan_page: str
+    old_key_until: datetime | None = None  # org_integration's: while a rotated key still works
+
+
+def _local(host: str) -> bool:
+    """This machine or a private network, where a developer tries the scan page without https."""
+    try:
+        return host == "localhost" or ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
 
 
 def _check_scan_page(scan_page: str) -> None:
-    if not scan_page.startswith(HTTP) or "#" in scan_page:
-        raise IntegrationError("The scan page must be an http(s) URL without a #fragment.")
+    try:
+        url = urlsplit(scan_page)
+        host = url.hostname or ""
+    except ValueError:
+        url, host = None, ""
+    if (
+        url is None
+        or not host
+        or not (url.scheme == "https" or (url.scheme == "http" and _local(host)))
+        or "#" in scan_page
+        or not scan_page.isprintable()
+        or " " in scan_page
+    ):
+        raise IntegrationError("The scan page must be an https URL without a #fragment.")
 
 
 async def create_integration(
@@ -53,7 +76,9 @@ async def create_integration(
 
 async def authenticate_integration(conn: AsyncConnection, key: str) -> Integration | None:
     cur = await conn.execute(
-        "select id, name, scan_page from integrations where key_hash = %s", (_hash(key),)
+        "select id, name, scan_page from integrations where key_hash = %(key)s "
+        "or (old_key_hash = %(key)s and old_key_until > now())",
+        {"key": _hash(key)},
     )
     row = await cur.fetchone()
     return Integration(*row) if row else None
@@ -61,7 +86,9 @@ async def authenticate_integration(conn: AsyncConnection, key: str) -> Integrati
 
 async def org_integration(conn: AsyncConnection, org_id: UUID) -> Integration | None:
     cur = await conn.execute(
-        "select id, name, scan_page from integrations where org_id = %s", (org_id,)
+        "select id, name, scan_page, case when old_key_until > now() then old_key_until end "
+        "from integrations where org_id = %s",
+        (org_id,),
     )
     row = await cur.fetchone()
     return Integration(*row) if row else None
@@ -121,22 +148,45 @@ async def turn_off_integration(conn: AsyncConnection, org: Org, at: datetime) ->
             "A coupon or survey on your slots is waiting for an answer. Answer it first."
         )
     await conn.execute(
-        "update integrations set org_id = null, key_hash = 'off:' || id where org_id = %s",
+        "update integrations set org_id = null, key_hash = 'off:' || id, old_key_hash = null, "
+        "old_key_until = null where org_id = %s",
         (org.id,),
     )
     await conn.execute("update slots set integration_id = null where org_id = %s", (org.id,))
 
 
 async def rotate_key(conn: AsyncConnection, integration_id: UUID) -> str:
-    """A new key, shown once; the old one stops working."""
+    """A new key, shown once; the one before it works OLD_KEY longer (or until stop_old_key).
+    Rotated again within that time (the new key was lost), the old one, still in use, stays."""
     key = secrets.token_urlsafe(32)
     cur = await conn.execute(
-        "update integrations set key_hash = %s where id = %s returning id",
-        (_hash(key), integration_id),
+        "update integrations set key_hash = %s, "
+        "old_key_hash = case when old_key_until > now() then old_key_hash else key_hash end, "
+        "old_key_until = case when old_key_until > now() then old_key_until "
+        "else now() + %s::interval end where id = %s returning id",
+        (_hash(key), OLD_KEY, integration_id),
     )
     if not await cur.fetchone():
         raise IntegrationError("No such owner.")
     return key
+
+
+async def stop_old_key(conn: AsyncConnection, integration_id: UUID) -> None:
+    await conn.execute(
+        "update integrations set old_key_hash = null, old_key_until = null where id = %s",
+        (integration_id,),
+    )
+
+
+async def valid_coupons(conn: AsyncConnection, integration_id: UUID) -> int:
+    """Coupons members still hold: their use can't be reported once the integration is off."""
+    cur = await conn.execute(
+        "select count(*) from scans s join short_links l on l.code = s.short_code "
+        "join screens sc on sc.id = l.screen_id join slots t on t.id = sc.slot_id "
+        "where t.integration_id = %s and s.coupon_until > now() and s.used_at is null",
+        (integration_id,),
+    )
+    return (await cur.fetchone() or (0,))[0]
 
 
 async def set_scan_page(conn: AsyncConnection, integration_id: UUID, scan_page: str) -> None:

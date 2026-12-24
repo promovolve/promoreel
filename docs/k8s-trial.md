@@ -46,7 +46,7 @@ All with `kc() { kubectl --context docker-desktop "$@"; }`.
   `GET /screen/events` and prints each event with the time; after a drop it reconnects to the
   next base URL it was given (the pod's port-forward first, then http://localhost:8150).
 - A scan: `GET /screen/state` with the screen's token, the QR layer's `/q/{code}`, the
-  `?scan=` id from the redirect, then `POST /owner/scans/{id}/member` with the owner key.
+  `?scan=` id from the redirect, then `POST /owner/v1/scans/{id}/member` with the owner key.
 - Membership watch: `/cluster/members` polled every ~1 s through `kc exec`, printed on change.
 
 ## Results

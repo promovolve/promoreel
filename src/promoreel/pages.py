@@ -12,7 +12,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from promoreel import accounts, dayparts, install, ios, money, screens, sessions, slots
+from promoreel import (
+    accounts, dayparts, install, ios, money, routes_owner, screens, sessions, slots,
+)  # fmt: skip
 from promoreel.i18n import pick_locale, t
 from promoreel.loop import most_ads
 from promoreel.sessions import Session
@@ -104,6 +106,8 @@ async def not_found(request: Request, exc: Exception) -> Response:
     """A page that isn't there: under the header, with the way back to 今日. The API and
     other statuses keep FastAPI's JSON."""
     assert isinstance(exc, StarletteHTTPException)
+    if request.url.path.startswith(routes_owner.PREFIX):
+        return routes_owner.no_route(exc)
     if is_htmx(request) and exc.status_code in (303, 404):
         return Response(headers=_RELOAD)
     if exc.status_code != 404 or request.url.path.startswith("/api/"):
@@ -166,7 +170,9 @@ def local(path: str, default: str = "/") -> str:
 # The pages a phone may use, their errors too: sign-in, pairing a screen from its QR, and getting a
 # passkey from another device's (/link/…). Every other page shows a phone only that phones are not
 # supported.
-PHONE_OK = frozenset({"/login", "/pair", "/passkey/added", "/messages", "/op/messages"})
+PHONE_OK = frozenset(
+    {"/login", "/pair", "/passkey/added", "/messages", "/op/messages", "/developers"}
+)
 
 
 def phone_ok(path: str) -> bool:

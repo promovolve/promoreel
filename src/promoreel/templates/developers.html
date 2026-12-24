@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Guide for developers") }} · {{ site }}{% endblock %}
+{#- The owner API's guide (help/developers.<lang>.html), public; the spec is static/owner-api.json -#}
+{% macro toc(items) %}<nav class="toc" aria-label="{{ t('Contents') }}"><ol>{% for id, text in items %}<li><a href="#{{ id }}">{{ text }}</a></li>{% endfor %}</ol></nav>{% endmacro %}
+{#- A sequence diagram of three actors, one row a step: (from, to, text), or (from, to, text, "reply") for a
+    dashed line. A step from an actor to itself is something it does. -#}
+{% macro sequence(label, actors, steps) %}
+{%- set x = [120, 380, 640] %}{% set bottom = 62 + steps|length * 46 %}
+<div class="scroll" tabindex="0" role="group" aria-label="{{ label }}"><svg class="sequence" viewBox="0 0 760 {{ bottom + 6 }}" role="img" aria-label="{{ label }}">
+{% for a in actors %}<line class="life" x1="{{ x[loop.index0] }}" x2="{{ x[loop.index0] }}" y1="38" y2="{{ bottom }}"/><rect x="{{ x[loop.index0] - 95 }}" y="2" width="190" height="36"/><text class="actor" x="{{ x[loop.index0] }}" y="25">{{ a }}</text>
+{% endfor %}
+{%- for s in steps %}{% set y = 82 + loop.index0 * 46 %}
+{%- if s[0] == s[1] %}<text x="{{ x[s[0]] }}" y="{{ y }}">{{ s[2] }}</text>
+{%- else %}{% set a, b = x[s[0]], x[s[1]] %}{% set d = 1 if b > a else -1 %}<text x="{{ (a + b) / 2 }}" y="{{ y - 8 }}">{{ s[2] }}</text><line{% if s[3] is defined %} class="reply"{% endif %} x1="{{ a }}" x2="{{ b - 8 * d }}" y1="{{ y }}" y2="{{ y }}"/><path d="M{{ b }} {{ y }}l{{ -10 * d }} -5v10z"/>
+{%- endif %}
+{% endfor %}</svg></div>
+{%- endmacro %}
+{% block main %}
+<h1>{{ t("Guide for developers") }}</h1>
+<div class="help guide">
+{% include "help/developers." ~ locale ~ ".html" %}
+</div>
+{% endblock %}

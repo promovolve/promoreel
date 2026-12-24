@@ -23,7 +23,8 @@ from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from ohra import Management, ask
 from ohra.ext.fastapi import Actors
-from psycopg_pool import AsyncConnectionPool
+from psycopg import OperationalError
+from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
 from promoreel import (
     dayparts,
@@ -111,14 +112,14 @@ LOGO = "/op/site"  # the site's form with its logo
 
 class BodyLimit:
     """No request body over MAX_BODY, so a few huge anonymous POSTs can't use up a pod's memory;
-    uploads have their own, larger caps."""
+    uploads have their own, larger caps, and the owner API says it in JSON."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app, self.limited = app, RequestBodyLimitMiddleware(app, MAX_BODY)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and (
-            scope["path"].startswith(UPLOADS) or scope["path"] == LOGO
+            scope["path"].startswith((*UPLOADS, routes_owner.PREFIX)) or scope["path"] == LOGO
         ):
             return await self.app(scope, receive, send)
         await self.limited(scope, receive, send)
@@ -243,8 +244,13 @@ def create_app(
         as soon as its row is there, and its rename within install.FRESH seconds. The open pages
         load it too: setup's passkey step may come to a pod that didn't do the setup."""
         if not install.CURRENCY or install.stale():
-            async with pools[0].connection() as conn:
-                done = await install.load(conn)
+            try:
+                async with pools[0].connection() as conn:
+                    done = await install.load(conn)
+            except (PoolTimeout, OperationalError):
+                if request.url.path.startswith(routes_owner.PREFIX):  # its errors are JSON
+                    return routes_owner.unavailable()
+                raise
             if not done and not request.url.path.startswith(routes_setup.OPEN):
                 return RedirectResponse("/setup", 303)
         return await call_next(request)
@@ -494,7 +500,7 @@ def create_app(
     app.include_router(routes_ios.router())
     app.include_router(routes_reports.router())
     app.include_router(routes_inbox.router(media))
-    app.include_router(routes_owner.router(lambda: pools[0]))
+    app.include_router(routes_owner.router(lambda: pools[0], refs))
     app.include_router(
         routes_screen.router(lambda: pools[0], lambda: actors.system, media, now, scan_origin)
     )
