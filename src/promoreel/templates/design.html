@@ -38,7 +38,6 @@
   .design-bar { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; padding: 4px 12px; background: var(--top); font-size: 14px; }
   .design-bar a { color: var(--accent); padding: 6px 0; text-underline-offset: 2px; }
   .design-bar .brand { font-weight: 700; text-decoration: none; }
-  .design-bar .brand img { display: block; height: 1.5rem; width: auto; max-width: 10rem; }
   .design-state { color: var(--muted); }
   .design-state[data-unsaved] { color: var(--text); font-weight: 600; }
   .design-state[data-behind] { color: var(--text); } /* what bookings play differs from the draft: read, not muted */
@@ -91,7 +90,7 @@
 <body class="autosaved">
 <p class="phone">{{ t("Phones are not supported. Please use a computer or a tablet.") }}</p>
 <header class="design-bar">
-  <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  <a class="brand" href="{{ home }}">{{ site }}</a>
   <a href="/ads{{ side_q }}">← {{ t("Videos") if session.side == "owner" else t("Creatives") }}</a>
   <span class="design-state" data-state></span>
   {#- the help's chapter on ads, beside the editor: a new tab, so nothing unsaved is left,

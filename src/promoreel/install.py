@@ -1,5 +1,5 @@
 """The installation: its one currency and timezone, chosen once on the first-run setup page,
-and its name and logo, which every page shows and the operator changes on サイト.
+and its name, which every page shows and the operator changes on サイト.
 
 Stored amounts are bare integers in the currency's smallest unit, so they mean something only
 in the currency they were booked in: the currency never changes, and there is no setter."""
@@ -13,7 +13,6 @@ from promoreel import accounts
 CURRENCY = ""  # "" until set up: every page goes to /setup
 TIMEZONE = ""
 NAME = ""
-LOGO = ""  # its /media/ path; "" for none
 LOADED = 0.0  # time.monotonic() of the last load
 # ponytail: each pod reads the row again after this many seconds; NOTIFY if a rename must
 # show on every pod at once
@@ -42,9 +41,9 @@ class SetUpAlreadyError(Exception):
     """Already set up."""
 
 
-def _use(currency: str, timezone: str, name: str, logo: str) -> None:
-    global CURRENCY, TIMEZONE, NAME, LOGO, LOADED
-    CURRENCY, TIMEZONE, NAME, LOGO = currency, timezone, name, logo  # pyright: ignore[reportConstantRedefinition]
+def _use(currency: str, timezone: str, name: str) -> None:
+    global CURRENCY, TIMEZONE, NAME, LOADED
+    CURRENCY, TIMEZONE, NAME = currency, timezone, name  # pyright: ignore[reportConstantRedefinition]
     LOADED = time.monotonic()  # pyright: ignore[reportConstantRedefinition]
 
 
@@ -54,9 +53,9 @@ def stale() -> bool:
 
 async def load(conn: AsyncConnection) -> bool:
     """The row into the globals; False if not set up yet."""
-    cur = await conn.execute("select currency, timezone, name, coalesce(logo, '') from install")
+    cur = await conn.execute("select currency, timezone, name from install")
     row = await cur.fetchone()
-    _use(*(row or ("", "", "", "")))
+    _use(*(row or ("", "", "")))
     return bool(row)
 
 
@@ -67,11 +66,8 @@ def check_name(name: str) -> str:
     return name
 
 
-async def save(conn: AsyncConnection, name: str, logo: str | None, drop_logo: bool) -> None:
-    """A new name; a new logo (its /media/ path), or none with `drop_logo`, or the same."""
+async def save(conn: AsyncConnection, name: str) -> None:
     await conn.execute("update install set name = %s", (check_name(name),))
-    if logo or drop_logo:
-        await conn.execute("update install set logo = %s", (logo or None,))
 
 
 async def setup(conn: AsyncConnection, email: str, currency: str, timezone: str, name: str) -> str:

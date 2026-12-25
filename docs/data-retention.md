@@ -23,6 +23,6 @@ uploading the same file share it. A file is deleted once no organisation uses it
 
 **Not built yet:** deleting kept records once their 7 years have passed; deleting a closed
 organisation's files, files uploaded and never used, files an edit dropped from an ad, and a
-replaced venue photo or logo.
+replaced venue photo.
 
 Each operator running Promoreel says this in its own privacy policy.

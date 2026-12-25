@@ -1444,10 +1444,10 @@ async def test_a_file_used_without_being_counted_keeps_its_bytes(
     pool: AsyncConnectionPool, db_url: str, schema: str, tmp_path: Path
 ) -> None:
     """Another org that has the file in its library without having uploaded it (a presign answers
-    "registered" for a file already stored), and the site's logo, keep the bytes."""
+    "registered" for a file already stored) keeps the bytes."""
     a, org_a = await advertiser(pool, "a@example.com")
     b, _ = await advertiser(pool, "b@example.com")
-    png, mp4 = f"{sha(PNG)}.png", f"{sha(MP4)}.mp4"
+    png = f"{sha(PNG)}.png"
     async with ui(db_url, schema, tmp_path) as http:
         http.headers["Accept-Language"] = "en"
         await login(pool, http, a)
@@ -1456,18 +1456,16 @@ async def test_a_file_used_without_being_counted_keeps_its_bytes(
         await login(pool, http, b, cid=b"again3")
         item = {"sha256": sha(PNG), "ext": "png", "name": "n", "width": 1, "height": 1, "size": 9}
         theirs = (await http.post("/api/library", json=item)).json()["id"]
-        async with pool.connection() as conn:
-            await conn.execute("update install set logo = %s", (f"/media/assets/{mp4}",))
         await http.post("/logout")
         await login(pool, http, a, cid=b"again4")
         for i in (image, video):
             assert (await http.delete(f"/api/library/{i}")).status_code == 204
         assert await uploaded(pool, org_a) == {}  # its space is freed all the same
-        assert on_disk(tmp_path) == {png, mp4}
+        assert on_disk(tmp_path) == {png}
         await http.post("/logout")
         await login(pool, http, b, cid=b"again5")
         assert (await http.delete(f"/api/library/{theirs}")).status_code == 204
-        assert on_disk(tmp_path) == {mp4}  # the logo stays
+        assert on_disk(tmp_path) == set()
 
 
 async def test_a_file_in_a_bookings_schedule_keeps_counting(

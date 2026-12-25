@@ -26,7 +26,6 @@ body.viewing main form[method="post"] :is(button, input, select, textarea) { opa
 /* across the top, signed in or out: the name, the side's pages, and who you are */
 header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
 .brand { font-size: 1.15em; font-weight: 700; color: var(--fg); text-decoration: none; }
-.brand img { display: block; height: 1.75rem; width: auto; max-width: 12rem; object-fit: contain; }
 nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; }
 nav > * { white-space: nowrap; }
 .top { position: sticky; top: 0; z-index: 2; justify-content: flex-start; gap: .5rem; min-height: 3.5rem; padding: .4rem 2rem; background: var(--bar); border-bottom: 0; }

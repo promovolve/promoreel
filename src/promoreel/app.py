@@ -105,9 +105,8 @@ PAGE_HEADERS = {  # every response, unless it set its own (the media's CSP stays
 log = logging.getLogger(__name__)
 
 MAX_BODY = 1024 * 1024
-# These cap their own bodies (read_capped), as does LOGO
+# These cap their own bodies (read_capped)
 UPLOADS = ("/api/assets/", "/api/ads/")
-LOGO = "/op/site"  # the site's form with its logo
 
 
 class BodyLimit:
@@ -118,9 +117,7 @@ class BodyLimit:
         self.app, self.limited = app, RequestBodyLimitMiddleware(app, MAX_BODY)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and (
-            scope["path"].startswith((*UPLOADS, routes_owner.PREFIX)) or scope["path"] == LOGO
-        ):
+        if scope["type"] == "http" and scope["path"].startswith((*UPLOADS, routes_owner.PREFIX)):
             return await self.app(scope, receive, send)
         await self.limited(scope, receive, send)
 

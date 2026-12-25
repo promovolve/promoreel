@@ -45,7 +45,7 @@
 {#- Across the top: the name and the side, the side's pages, the switch, and who you are as a
     menu. On a tablet held upright the pages fold under メニュー. -#}
 <header class="top">
-  <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  <a class="brand" href="{{ home }}">{{ site }}</a>
   {% if side and (side == "operator" or not multi) %}<span class="role">{{ t(side|side_label) }}</span>{% endif %}
   {% if not phone %}<nav id="pages" popover aria-label="{{ t('Main') }}">
     {{ nav(home, t("Overview")) }}
@@ -73,7 +73,7 @@
 </header>
 {% else %}
 <header>
-  <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>
+  <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{{ site }}</a>
   {{ lang }}
   {% if session and not session.viewing %}<form method="post" action="/logout"><button class="link">{{ t("Sign out") }}</button></form>{% endif %}
 </header>

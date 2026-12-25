@@ -12,7 +12,7 @@ SKIP = (
     "docs/payments.md", "docs/qr-scan-flows.md",
 )  # fmt: skip
 
-# a card's network, Promoreel's own logo, and a creative's brand (Cuelay's words)
+# a card's network, the site's name in the corner, and a creative's brand (Cuelay's words)
 ALLOWED_BRAND = [
     "design/src/host.ts: const FIRST_WORDS = new Set(['Text', 'Your message here', 'Have you heard of this brand?'].flatMap(k => [k, JA[k] ?? k]));",
     "design/src/ja.ts: 'Have you heard of this brand?': 'このブランドをご存じですか？',",
@@ -26,12 +26,10 @@ ALLOWED_BRAND = [
     'src/promoreel/payments.py: "update advertiser_cards set payment_method = %s, card_brand = %s, last4 = %s,"',
     "src/promoreel/payments.py: (payment_method, c.brand, c.last4, by, org_id, session_id),",
     "src/promoreel/static/app.css: .brand { font-size: 1.15em; font-weight: 700; color: var(--fg); text-decoration: none; }",
-    "src/promoreel/static/app.css: .brand img { display: block; height: 1.75rem; width: auto; max-width: 12rem; object-fit: contain; }",
-    'src/promoreel/templates/base.html: <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>',
-    'src/promoreel/templates/base.html: <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>',
+    'src/promoreel/templates/base.html: <a class="brand" href="{{ home }}">{{ site }}</a>',
+    'src/promoreel/templates/base.html: <a class="brand"{% if not phone %} href="{{ home }}"{% endif %}>{{ site }}</a>',
     "src/promoreel/templates/design.html: .design-bar .brand { font-weight: 700; text-decoration: none; }",
-    "src/promoreel/templates/design.html: .design-bar .brand img { display: block; height: 1.5rem; width: auto; max-width: 10rem; }",
-    'src/promoreel/templates/design.html: <a class="brand" href="{{ home }}">{% if logo %}<img src="{{ media_url(logo) }}" alt="{{ site }}">{% else %}{{ site }}{% endif %}</a>',
+    'src/promoreel/templates/design.html: <a class="brand" href="{{ home }}">{{ site }}</a>',
     'src/promoreel/templates/io.html: {% if card %}<p>{{ t("Sending holds {amount} on your card {card} until {owner} answers. If they decline, or don\'t answer in time, the hold is released.").format(amount=total|money, card=card.brand|upper ~ " ••••" ~ card.last4, owner=owner) }}</p>',
     'src/promoreel/templates/wallet.html: <p>{{ t("Card") }}: {{ card.brand|upper ~ " ••••" ~ card.last4 if card else t("none yet") }}',
 ]  # fmt: skip

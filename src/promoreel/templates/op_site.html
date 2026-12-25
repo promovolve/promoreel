@@ -5,13 +5,9 @@
 {% block main %}
 <h1>{{ t("Site") }}</h1>
 {{ alert(error) }}
-<form method="post" action="/op/site" enctype="multipart/form-data" class="settings">
+<form method="post" action="/op/site" class="settings">
   <label for="site-name">{{ t("Site name") }}</label>
   <input id="site-name" name="name" required maxlength="60" value="{{ typed }}">
-  <label for="site-logo">{{ t("Logo") }}</label>
-  <input id="site-logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" aria-describedby="logo-hint">
-  <small id="logo-hint">{{ t("PNG, JPEG, WebP or SVG. Shown in place of the name.") }}</small>
-  {% if logo %}<label class="check"><input type="checkbox" name="remove"> {{ t("Remove the logo") }}</label>{% endif %}
   <button>{{ t("Save") }}</button>
 </form>
 <h2>{{ t("Sample for empty screens") }}</h2>

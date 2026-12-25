@@ -486,7 +486,9 @@ async def test_a_body_over_a_mebibyte_is_refused_but_uploads_have_their_own_cap(
     from promoreel.app import MAX_BODY  # noqa: PLC0415
 
     big = b"x" * (MAX_BODY + 1)
-    for path in ("/passkey/login/finish", "/owner/v1/scans/x/member", "/screen/plays", "/login"):
+    for path in (
+        "/passkey/login/finish", "/owner/v1/scans/x/member", "/screen/plays", "/login", "/op/site",
+    ):  # fmt: skip
         r = await ui_at.post(path, content=big, headers={"Content-Type": "application/json"})
         assert r.status_code == 413, path
 
@@ -496,8 +498,6 @@ async def test_a_body_over_a_mebibyte_is_refused_but_uploads_have_their_own_cap(
 
     r = await ui_at.post("/passkey/login/finish", content=chunked())
     assert r.status_code == 413 and "content-length" not in r.request.headers
-    r = await ui_at.post("/op/site/sample", content=big)  # not the logo's form
-    assert r.status_code == 413
     r = await ui_at.post("/passkey/login/finish", content=b"x" * MAX_BODY)  # at the limit: read
     assert r.status_code != 413
     r = await ui_at.post("/api/assets/x.png", content=big)  # not signed in, but not too large

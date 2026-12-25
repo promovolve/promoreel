@@ -1,6 +1,4 @@
-import hashlib
 from html import unescape
-from pathlib import Path
 
 import httpx
 from psycopg_pool import AsyncConnectionPool
@@ -21,15 +19,8 @@ async def _op(pool: AsyncConnectionPool, http: httpx.AsyncClient) -> None:
     await login(pool, http, op)
 
 
-PNG = b"\x89PNG\r\n\x1a\n\r\n\x00\r\rbody\n"  # CRLFs inside, as in every real PNG
-NONE = ("", b"", "application/octet-stream")  # what a browser sends with no file chosen
-
-
-async def _save(
-    http: httpx.AsyncClient, name: str = "Promoreel", **extra: object
-) -> httpx.Response:
-    files = {"logo": extra.pop("logo", NONE)}
-    return await http.post("/op/site", data={"name": name, **extra}, files=files)  # pyright: ignore[reportArgumentType]
+async def _save(http: httpx.AsyncClient, name: str = "Promoreel") -> httpx.Response:
+    return await http.post("/op/site", data={"name": name})
 
 
 def _brand(page: str) -> str:
@@ -43,41 +34,9 @@ async def test_the_operator_renames_the_site(pool: AsyncConnectionPool, ui_at: h
     page = (await ui_at.get("/op/site")).text
     assert _brand(page).endswith(">渋谷スクリーンズ") and "· 渋谷スクリーンズ</title>" in page
     assert 'href="/op/site"' in page  # in the operator's account menu
+    assert 'type="file"' not in page  # a site has a name, no logo
     r = await _save(ui_at, "")
     assert r.status_code == 400 and "Enter a name." in r.text
-
-
-async def test_a_logo_is_kept_byte_for_byte_and_shown_in_the_corner(
-    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, tmp_path: Path
-):
-    await _op(pool, ui_at)
-    r = await _save(ui_at, logo=("Logo.PNG", PNG, "image/png"))
-    assert r.status_code == 303, r.text
-    sha = hashlib.sha256(PNG).hexdigest()
-    assert (tmp_path / "media" / "assets" / f"{sha}.png").read_bytes() == PNG
-    brand = _brand((await ui_at.get("/op/site")).text)
-    assert f'/media/assets/{sha}.png" alt="Promoreel">' in brand and "<img" in brand
-
-
-async def test_a_bad_logo_is_refused_and_the_old_one_stays(
-    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
-):
-    await _op(pool, ui_at)
-    await _save(ui_at, logo=("logo.png", PNG, "image/png"))
-    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
-    for bad in (("logo.svg", svg, "image/svg+xml"), ("logo.gif", b"GIF89a", "image/gif")):
-        r = await _save(ui_at, logo=bad)
-        assert r.status_code == 400, bad
-    assert "A logo is a PNG, JPEG, WebP or SVG file." in r.text
-    assert hashlib.sha256(PNG).hexdigest() in _brand((await ui_at.get("/op/site")).text)
-
-
-async def test_the_logo_can_be_removed(pool: AsyncConnectionPool, ui_at: httpx.AsyncClient):
-    await _op(pool, ui_at)
-    await _save(ui_at, logo=("logo.png", PNG, "image/png"))
-    assert "<img" in _brand((await ui_at.get("/op/site")).text)
-    await _save(ui_at, remove="on")
-    assert _brand((await ui_at.get("/op/site")).text).endswith(">Promoreel")
 
 
 async def test_only_the_operator_changes_the_site(ui_at: httpx.AsyncClient):

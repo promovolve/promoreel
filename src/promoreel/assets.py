@@ -218,7 +218,7 @@ _TEXT = "c.video_url || c.ad_parameters || c.creative::text"  # where a creative
 # The one rule for "in use". A file (`names`) is used, by `org` or with none by anyone, when its
 # hash is in: a library row; a live ad's project; a version an IO holds, or a live ad's version
 # that no IO used or that is its current one (playlists, the sample and own screens play it); a
-# venue's photo; a kept slide show template; the site's logo (the house's). An ad is live while
+# venue's photo; a kept slide show template. An ad is live while
 # it isn't deleted (hidden) or an IO holds a version of it. An IO holds what it uses (a line, a
 # schedule, a booking, a stop) until its settlement has been closed for `keep`: no day waiting,
 # since the last was decided; without days, since it was declined, expired or withdrawn. A
@@ -266,8 +266,6 @@ select n.name from n where
                and (%(org)s::uuid is null or s.org_id = %(org)s))
     or exists (select from slide_templates s where position(n.sha in s.project) > 0
                and (%(org)s::uuid is null or s.org_id = %(org)s))
-    or exists (select from install i where position(n.sha in i.logo) > 0 and (%(org)s::uuid is null
-               or exists (select from orgs o where o.id = %(org)s and o.house)))
     or (%(org)s::uuid is null and exists (
         select from bookings b join creatives c on c.sha256 = b.creative
         where position(n.sha in {_TEXT}) > 0

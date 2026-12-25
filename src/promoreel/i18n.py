@@ -435,10 +435,6 @@ JA: dict[str, str] = {
         "精算を待っている日がある配信面がある間は、このウェブサイトを外せません。"
     ),
     "Site": "サイト",
-    "Logo": "ロゴ",
-    "PNG, JPEG, WebP or SVG. Shown in place of the name.": "PNG・JPEG・WebP・SVG。名前の代わりに表示されます。",
-    "Remove the logo": "ロゴを外す",
-    "A logo is a PNG, JPEG, WebP or SVG file.": "ロゴは PNG・JPEG・WebP・SVG のファイルにしてください。",
     "Operator's email": "運営者のメール",
     "Can't be changed later.": "あとから変更できません。",
     "Set up": "はじめる",

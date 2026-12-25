@@ -48,7 +48,6 @@ def installed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(install, "CURRENCY", "JPY")
     monkeypatch.setattr(install, "TIMEZONE", "Asia/Tokyo")
     monkeypatch.setattr(install, "NAME", "Promoreel")
-    monkeypatch.setattr(install, "LOGO", "")
     monkeypatch.setattr(install, "LOADED", time.monotonic())  # read just now: no page reloads it
 
 
