@@ -15,7 +15,7 @@ const HIDDEN = new Set([
   "Where every clickable layer goes (not QR codes), over each one's own URL. Export writes it into the tag's AdParameters.",
 ]);
 const files = [
-  ...readdirSync(new URL('editor/', SRC)).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !SKIP.has(f)).map(f => `editor/${f}`),
+  ...readdirSync(new URL('editor/', SRC), { recursive: true, encoding: 'utf8' }).filter(f => !f.includes('node_modules') && f.endsWith('.ts') && !f.endsWith('.test.ts') && !SKIP.has(f)).map(f => `editor/${f}`),
   'export/export.ts', // its QR errors reach the editor's banner
 ];
 const sources = files.map(f => [f, readFileSync(new URL(f, SRC), 'utf8')] as const);
