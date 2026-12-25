@@ -129,7 +129,7 @@ dd { margin: 0; }
 .reel li:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .reel .poster { grid-row: auto; grid-column: 1 / -1; width: 100%; height: 2.5rem; aspect-ratio: auto; }  /* the same height: only the width says how long */
 .reel .name { font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }  /* two lines, so twins show more than 「無」 */
-.reel .moves { display: flex; gap: .25rem; }
+.reel .moves { grid-column: 1 / -1; display: flex; gap: .25rem; }  /* under the name, so a short video still shows it */
 .reel .moves button { padding: .1rem .6rem; }
 .reel .back { margin: 0 1rem; padding-top: .4rem; border: 2px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); text-align: center; font-size: .9em; }
 .reel li[draggable] { cursor: grab; }
