@@ -19,6 +19,9 @@ import { showing, type Message } from './messages';
 import { drawBulletins, FULL, STRIP } from './bulletin';
 import { MAX_AGE_MS, playable, SavedList, type Kind } from './saved';
 
+// Ads are sized in container units (Safari 16+). Without them an ad's text and pictures break while its video still counts
+// as played: nothing here runs, and the page's "too old" message shows.
+if (!CSS.supports('width', '1cqw')) throw new Error('this browser is too old for the screen: no container units');
 document.getElementById('old')?.remove(); // this browser runs the screen: no "too old" message
 const IDLE_MS = 60_000; // Promoreel pings every 25 s: two missed pings and some mean the stream is dead
 // ?market= when this page is served apart from Promoreel (Cuelay's dev server); Promoreel's own /screen needs none

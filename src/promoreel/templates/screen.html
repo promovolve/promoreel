@@ -47,7 +47,7 @@
     #away p { margin: 0; max-width: 32em; font-size: clamp(1rem, 2.4vh, 1.5rem); line-height: 1.6; color: #a3a3a3; }
     #away small { margin-top: clamp(.5rem, 2vh, 1.5rem); padding: .35rem .9rem; border: 1px solid #3a3a3a; border-radius: 999px; font-size: clamp(.8rem, 1.8vh, 1.1rem); font-variant-numeric: tabular-nums; color: #cfcfcf; }
     #away small:empty { display: none; }
-    /* Shown only if screen.js never ran to remove it: a browser too old for it (a TV's own). Old CSS only.
+    /* Shown unless screen.js removes it: a browser too old to run it (a TV's own) or to size ads (iOS 15). Old CSS only.
        ponytail: 10 s delay, so a first load slower than that shows it until screen.js arrives */
     #old { position: fixed; top: 40%; left: 0; right: 0; margin: 0; padding: 0 8vw; text-align: center; font-size: 2rem; opacity: 0; animation: old 0s 10s forwards; }
     @keyframes old { to { opacity: 1; } }
@@ -75,7 +75,7 @@
   <section id="message-full" class="bulletins" role="alert" hidden></section>
   <section id="message-strip" class="bulletins low" role="status" hidden></section>
   <p id="offline" hidden>{{ t("Offline") }}</p>
-  <p id="old">{{ t("This browser can't run the screen. Open this address in a current browser such as Chrome, on a device plugged into the TV.") }}</p>
+  <p id="old">{{ t("This device or its browser is too old to run the screen. Use a newer device.") }}</p>
   <cuelay-video pixels></cuelay-video>
   <script type="module" src="/static/design/screen.js"></script>
 </body>

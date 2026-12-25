@@ -914,8 +914,8 @@ JA: dict[str, str] = {
     "Scan with your phone, or enter this code on the slot's Screens tab.": (
         "スマートフォンで読み取るか、配信面の「スクリーン」タブでこのコードを入力してください。"
     ),
-    "This browser can't run the screen. Open this address in a current browser such as Chrome, on a device plugged into the TV.": (  # noqa: E501
-        "このブラウザーではスクリーンを表示できません。テレビにつないだ端末の新しいChromeなどで、このアドレスを開いてください。"
+    "This device or its browser is too old to run the screen. Use a newer device.": (
+        "この端末またはブラウザーが古いため、スクリーンを表示できません。新しい端末を使ってください。"
     ),
     "Offline": "オフライン",
     "This slot was not approved.": "この配信面は承認されていません。",

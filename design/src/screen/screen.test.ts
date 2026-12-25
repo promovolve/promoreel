@@ -536,3 +536,16 @@ test('each message has its own type, its first line large, and who sent it when'
   expect(quake.querySelector('.words span')).toBeNull();
   expect([quake, fire].map(n => n.querySelector('small')!.textContent)).toEqual(['Operator 14:32', 'Shibuya 14:40']);
 });
+
+test('a browser without container units keeps the "too old" message: no pairing, no playing', async () => {
+  const route = vi.fn(async () => state());
+  vi.stubGlobal('CSS', { supports: (_: string, value: string) => !value.includes('cq') });
+  document.body.innerHTML = '<p id="old"></p>';
+  const old = document.getElementById('old')!;
+  vi.stubGlobal('fetch', route);
+  vi.resetModules();
+  await expect(import('./screen')).rejects.toThrow('too old');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(old.isConnected).toBe(true);
+  expect(route).not.toHaveBeenCalled();
+});
