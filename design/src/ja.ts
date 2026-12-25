@@ -39,7 +39,7 @@ export const JA: Record<string, string> = {
   'Answer link: must contain {choice}': '回答リンクには {choice} を入れてください。',
   'Click-through: must be an http(s) URL': 'リンク先は http(s) のURLにしてください。',
   'Text variables: "{name}" is not a variable name': '差し込み文字: 「{name}」は名前に使えません。',
-  'Only text, an image or a QR code can go in a box.': 'ボックスに入れられるのは、テキスト、画像、QRコードだけです。',
+  'Only text, an image, a QR code or a shape can go in a box.': 'ボックスに入れられるのは、テキスト、画像、QRコード、図形だけです。',
   'Only text, an image, a QR code, a shape or a box can be seen through the L.': 'L字画面越しに見せられるのは、テキスト、画像、QRコード、図形、ボックスだけです。',
   'QR URL: {why}': 'QRコードのリンク先: {why}',
   'Click URL: {why}': 'クリック時のリンク先: {why}',
