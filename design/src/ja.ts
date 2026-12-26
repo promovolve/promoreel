@@ -286,7 +286,7 @@ export const JA: Record<string, string> = {
   'Line': '行間',
   'Align': '揃え',
   'Outline': '縁取り',
-  'Shadow': '影',
+  'Shadow': 'シャドウ',
   'When a member scans': '会員がスキャンしたとき',
   'With {event}': '{event} と一緒に',
   'Message after a scan': 'スキャン後のメッセージ',
