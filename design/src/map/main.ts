@@ -117,7 +117,17 @@ function pinMap(el: HTMLElement): L.Map {
     if (addressOf(form)) lookUp();
   }
   marker.on('dragend', () => byHand(marker.getLatLng()));
-  map.on('click', e => byHand(e.latlng));
+  // a double click is a zoom, after two clicks: the pin goes back to where the first one found it
+  let before = ['', ''];
+  map.on('click', e => {
+    if (e.originalEvent.detail < 2) before = [lat.value, lng.value];
+    byHand(e.latlng);
+  });
+  map.on('dblclick', () => {
+    if (before[0]) return put(Number(before[0]), Number(before[1]));
+    lat.value = lng.value = '';
+    marker.remove();
+  });
   form.addEventListener('change', e => {
     if ((e.target as Element).matches('[name=prefecture], [name=city], [name=street]')) lookUp();
   });
@@ -125,13 +135,17 @@ function pinMap(el: HTMLElement): L.Map {
 }
 
 // Save pressed while a lookup runs: it waits for the pin, then goes. Heard before htmx hears it.
+const held = new WeakSet<HTMLFormElement>();
 document.addEventListener('submit', async e => {
   const form = e.target as HTMLFormElement;
   if (!lookups.has(form)) return;
   e.preventDefault();
   e.stopPropagation();
+  if (held.has(form)) return; // pressed again: it goes once
+  held.add(form);
   const button = (e as SubmitEvent).submitter;
-  await lookups.get(form);
+  while (lookups.has(form)) await lookups.get(form); // the address may change meanwhile
+  held.delete(form);
   form.requestSubmit(button);
 }, true);
 

@@ -1,10 +1,22 @@
 // The plugin: Cuelay's editor (../../cuelay, imported by path) built into Promoreel's static files.
-import { realpathSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { cuelayPlugins } from '../../cuelay/vite.plugins.ts';
 
+// Geolonia's package comes with these already inside it, so Vite can't see them to list them
+const inlined = {
+  name: 'inlined-licenses',
+  writeBundle(o: { dir?: string }) {
+    for (const name of ['papaparse', 'lru-cache']) {
+      const dir = new URL(`./node_modules/${name}/`, import.meta.url);
+      const file = readdirSync(dir).find(f => /^licen[cs]e/i.test(f))!;
+      appendFileSync(`${o.dir}/licenses.md`, `\n## ${name}, in @geolonia/normalize-japanese-addresses\n\n${readFileSync(new URL(file, dir), 'utf8')}`);
+    }
+  },
+};
+
 export default defineConfig({
-  plugins: [...cuelayPlugins()],
+  plugins: [...cuelayPlugins(), inlined],
   base: '/static/design/',
   build: {
     outDir: '../src/promoreel/static/design',
