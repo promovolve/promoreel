@@ -47,7 +47,7 @@ function searchMap(el: HTMLElement): L.Map {
     }
     const names = s.cards.map(c => c.querySelector('b')!.textContent).join(ja ? '、' : ', ');
     L.marker([s.lat, s.lng], pin(names)).addTo(map)
-      .bindPopup(body, { className: 'card', minWidth: 180, maxWidth: 220, maxHeight: 240 });
+      .bindPopup(body, { className: 'card', minWidth: 290, maxWidth: 290, maxHeight: el.clientHeight - 80 });
   }
   if (ja) map.on('popupopen', e => e.popup.getElement()?.querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', '閉じる'));
   return map;

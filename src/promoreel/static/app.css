@@ -495,7 +495,6 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 .venue-head .venue-photo { grid-column: 1 / -1; max-width: 24rem; }
 /* the maps (design/src/map): Leaflet's own rules sit in a layer below these */
 .map { height: 26rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: var(--radius); isolation: isolate; font: inherit; }
-@media (max-width: 48rem) { .map { height: 20rem; } }
 .place-map { width: 100%; max-width: 40rem; height: 15rem; margin: 0; }  /* the booking table stays in sight */
 .pin path { fill: var(--fg); stroke: var(--bg); stroke-width: 2px; stroke-linejoin: round; }
 .pin circle { fill: var(--bg); }
@@ -507,8 +506,14 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 .leaflet-bar a, .map .leaflet-control-attribution, .map .leaflet-control-attribution a { color: var(--fg); background: var(--bg); }
 .map .leaflet-control-attribution { font-size: .8em; }
 .leaflet-popup-content { margin: .75rem; font: inherit; }
-.leaflet-popup-content a + a { margin-top: .75rem; }
-.leaflet-popup-content .venue-photo { max-height: 7rem; }
+/* a pin's venue: a small photo beside the words, two lines each at most, so the booking link shows without scrolling */
+.card .leaflet-popup-content a { height: auto; padding: 0; border: 0; }
+.card .leaflet-popup-content a + a { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.card .leaflet-popup-content a:has(img) { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; column-gap: .75rem; }
+.card .leaflet-popup-content a > :not(img) { grid-column: 2; }
+.card .leaflet-popup-content .venue-photo { grid-row: 1 / -1; margin: 0; aspect-ratio: 1; }
+.leaflet-popup-content :is(b, span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.leaflet-popup-content a:first-child b { margin-right: 1rem; }  /* clear of the × */
 tr:target td { background: color-mix(in srgb, var(--accent) 12%, transparent); }  /* the screen a search opened */
 
 /* sites: a check can take seconds, so the verify button says so */
