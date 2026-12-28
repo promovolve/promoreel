@@ -316,7 +316,29 @@ async def _screen_venue(pool: AsyncConnectionPool, m: Market, slot_name: str,
 
 def _cards(page: str) -> list[str]:
     return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
-            for c in re.findall(r'<li class="card">(.*?)</li>', page, re.S)]  # fmt: skip
+            for c in re.findall(r'<li class="card"[^>]*>(.*?)</li>', page, re.S)]  # fmt: skip
+
+
+async def test_the_directory_carries_its_pins(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    await _shop(pool, m, lat=35.8713, lng=139.9262)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    page = (await ui_at.get("/venues")).text
+    assert 'data-lat="35.8713" data-lng="139.9262"' in page
+    assert 'id="venue-map"' in page and "not on the map" not in page
+    await _screen_venue(pool, m, "Register", name="柏店")  # no pin: counted, not mapped
+    page = (await ui_at.get("/venues")).text
+    assert "1 venue is not on the map." in page and page.count("data-lat") == 1
+
+
+async def test_no_pins_no_map(pool: AsyncConnectionPool, ui_at: httpx.AsyncClient) -> None:
+    m = await market(pool)
+    await _shop(pool, m)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    page = (await ui_at.get("/venues")).text
+    assert "渋谷店" in page and 'id="venue-map"' not in page and "not on the map" not in page
 
 
 async def test_the_directory_lists_venues_then_slots_without_one(

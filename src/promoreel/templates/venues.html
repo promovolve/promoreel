@@ -4,7 +4,8 @@
 {% block main %}
 <h1>{{ t("Find a slot") }}</h1>
 <p><a href="/book">{{ t("All venues") }}</a></p>
-<form method="get" action="/venues" class="bar">
+<div id="find">
+<form method="get" action="/venues" class="bar" hx-get="/venues" hx-target="#find" hx-select="#find" hx-swap="outerHTML" hx-push-url="true">
   <div class="three">
     <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
       {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
@@ -22,13 +23,18 @@
       <option value="page"{% if f.placement == "page" %} selected{% endif %}>{{ t("Web page") }}</option>
     </select></label>
   </div>
-  <button>{{ t("Search") }}</button>
+  <button id="search">{{ t("Search") }}</button>
 </form>
 {% if cards %}
+{% set listed = cards|selectattr("venue")|map(attribute="venue")|list %}{% set unpinned = listed|selectattr("lat", "none")|list|length %}
+{% if unpinned < listed|length %}
+<div id="venue-map" class="map" role="region" aria-label="{{ t("Map") }}" data-book="{{ t("Book a slot") }}"></div>
+{% if unpinned %}<p class="quiet">{{ t("1 venue is not on the map.") if unpinned == 1 else t("{n} venues are not on the map.").format(n=unpinned) }}</p>{% endif %}
+{% endif %}
 <ul class="cards">
   {% for c in cards %}
   {% if c.venue %}{% set s = c.venue %}
-  <li class="card"><a href="/book?venue={{ s.id }}">
+  <li class="card"{% if s.lat %} data-lat="{{ s.lat }}" data-lng="{{ s.lng }}"{% endif %}><a href="/book?venue={{ s.id }}">
     {% if s.photo %}<img src="{{ media_url(s.photo) }}" alt="" class="venue-photo">{% endif %}
     <b>{{ s.name }}</b>
     <span>{{ c.owner }}{% if s.kind %} · {{ kinds[s.kind] }}{% endif %}</span>
@@ -47,4 +53,6 @@
 {% else %}
 {% call note("note") %}{{ t("Nothing matches. Clear a filter to see more.") }}{% endcall %}
 {% endif %}
+</div>
 {% endblock %}
+{% block scripts %}<script type="module" src="/static/design/map.js"></script>{% endblock %}

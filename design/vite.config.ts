@@ -13,6 +13,7 @@ export default defineConfig({
       preserveEntrySignatures: 'exports-only', // widgets.js is imported for its playEntries
       input: {
         design: 'src/main.ts',
+        map: 'src/map/main.ts', // the venue maps
         photo: 'src/photo.ts', // a store's photo on Settings → 店舗
         preview: 'src/preview.ts', // a message as the TV will show it, before it is sent
         qr: 'src/qr.ts', // the パスキー page's link as a QR, for a phone
