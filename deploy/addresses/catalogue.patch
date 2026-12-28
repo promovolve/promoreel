@@ -1,0 +1,36 @@
+diff --git a/src/processes/00_download_latest.ts b/src/processes/00_download_latest.ts
+index 27c0b0e..e6903fb 100644
+--- a/src/processes/00_download_latest.ts
++++ b/src/processes/00_download_latest.ts
+@@ -148,6 +148,7 @@ async function runPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
+ }
+ 
+ async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: string }> {
++  const gathered = new Map<string, { identifier: string }>();
+   for (let attempt = 1; ; attempt++) {
+     const res = await fetchWithRetry(FEED_URL, { headers: { 'User-Agent': USER_AGENT } });
+     if (!res.ok) {
+@@ -161,14 +162,20 @@ async function fetchFeed(): Promise<{ feed: Map<string, FeedEntry>; fetchedAt: s
+     await fs.promises.mkdir(path.dirname(feedPath), { recursive: true });
+     await fs.promises.writeFile(feedPath, text);
+     try {
+-      return { feed: parseFeed(JSON.parse(text)), fetchedAt };
++      // LOCAL PATCH: the catalogue's pages overlap at random, so entries are gathered over several
++      // fetches until as many different ones are held as it says it has
++      const got = JSON.parse(text) as { dataset: { identifier: string }[] };
++      for (const d of got.dataset) gathered.set(d.identifier, d);
++      console.log(`feed: ${gathered.size} of ${got.dataset.length}`);
++      if (gathered.size < got.dataset.length) throw new Error('not all gathered yet');
++      return { feed: parseFeed({ dataset: [...gathered.values()] }), fetchedAt };
+     } catch (err) {
+       const reason = err instanceof SyntaxError ? `JSON として読めません (${err.message})` : (err as Error).message;
+-      if (attempt >= feedRetry.attempts) {
++      if (attempt >= 12) {
+         throw new Error(`${feedRetry.attempts} 回取得しても、正しいフィードが得られませんでした: ${reason}`, { cause: err });
+       }
+       console.warn(`フィードが正しくないため、取り直します (${attempt}/${feedRetry.attempts} 回目): ${reason}`);
+-      await new Promise((r) => setTimeout(r, feedRetry.delayMs * attempt));
++      await new Promise((r) => setTimeout(r, 3000));
+     }
+   }
+ }
