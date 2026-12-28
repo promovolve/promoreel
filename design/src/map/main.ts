@@ -11,8 +11,9 @@ const SHORE_ZOOM = 8;
 const ja = document.documentElement.lang === 'ja';
 
 export function pin(title: string, options: L.MarkerOptions = {}): L.MarkerOptions {
-  // drawn in app.css
-  const icon = L.divIcon({ className: 'pin', iconSize: [20, 20], iconAnchor: [10, 24], popupAnchor: [0, -24] });
+  // coloured in app.css; its tip is the spot
+  const html = '<svg viewBox="0 0 28 36" aria-hidden="true"><path d="M14 35C10 27 2 21 2 13a12 12 0 0 1 24 0c0 8-8 14-12 22Z"/><circle cx="14" cy="13" r="4.5"/></svg>';
+  const icon = L.divIcon({ className: 'pin', html, iconSize: [28, 36], iconAnchor: [14, 35], popupAnchor: [0, -34] });
   return { icon, title, alt: title, ...options };
 }
 
@@ -127,6 +128,14 @@ function pinMap(el: HTMLElement): L.Map {
     if (before[0]) return put(Number(before[0]), Number(before[1]));
     lat.value = lng.value = '';
     marker.remove();
+  });
+  // Enter finds the address; only the button saves. keyCode 229: Safari's Enter that ends a conversion
+  form.addEventListener('keydown', e => {
+    const box = e.target as HTMLElement;
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || !box.matches('input:not([type=file])')) return;
+    e.preventDefault();
+    box.blur(); // the browser says `change` if it did
+    box.focus({ preventScroll: true });
   });
   form.addEventListener('change', e => {
     if ((e.target as Element).matches('[name=prefecture], [name=city], [name=street]')) lookUp();

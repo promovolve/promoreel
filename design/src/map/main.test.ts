@@ -29,7 +29,7 @@ beforeEach(async () => {
     <input name="city" value="流山市"><input name="street" value="1">
     <input type="hidden" name="lat" value="35.5"><input type="hidden" name="lng" value="139.5">
     <div class="map pin-map" aria-label="地図" data-addresses="/a" data-hint="hint" data-missing="missing"></div>
-    <p role="status"></p><button>Save</button></form>`;
+    <p role="status"></p><input type="checkbox" name="remove_photo"><button>Save</button></form>`;
   form = document.querySelector('form')!;
   map = form.querySelector('.map')!;
   sent = 0;
@@ -64,4 +64,23 @@ test('a click moves the pin; a double click only zooms', () => {
   expect(pinAt()).toEqual(before);
   mouse('click', 90, 1);
   expect(pinAt()).not.toEqual(before);
+});
+
+test('Enter finds the address and leaves the form open; one that ends a conversion does nothing', () => {
+  const enter = (init: KeyboardEventInit = {}, box = 'street') => {
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+    if (init.keyCode) Object.defineProperty(e, 'keyCode', { value: init.keyCode });
+    field(box).dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const left = vi.fn();
+  field('street').addEventListener('blur', left); // leaving the field is what looks a changed address up
+  field('street').focus();
+  expect(enter({ isComposing: true })).toBe(false);
+  expect(enter({ keyCode: 229 })).toBe(false); // Safari's
+  expect(left).not.toHaveBeenCalled();
+  expect(enter()).toBe(true);
+  expect(left).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(field('street'));
+  expect(enter({}, 'remove_photo')).toBe(true); // it would save too
 });
