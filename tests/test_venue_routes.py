@@ -70,6 +70,42 @@ async def test_a_bad_venue_keeps_the_form(
     assert await _names(pool, m.owner.id) == []
 
 
+PIN = {"lat": "35.8713", "lng": "139.9262"}
+
+
+async def test_a_pin_is_saved_moved_and_cleared(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    await login(pool, ui_at, await _user(pool, "r@example.com"))
+
+    async def saved() -> venues.Venue:
+        async with pool.connection() as conn:
+            (s,) = await venues.org_venues(conn, m.owner.id)
+        return s
+
+    await ui_at.post("/settings/venues", data=FORM | PIN)
+    s = await saved()
+    assert (s.lat, s.lng) == (35.8713, 139.9262)
+    for sent, kept in (
+        ({**PIN, "lat": "35.9"}, (35.9, 139.9262)),
+        ({"lat": "", "lng": ""}, (None, None)),
+    ):
+        await ui_at.post(f"/settings/venues/{s.id}", data=FORM | sent)
+        s = await saved()
+        assert (s.lat, s.lng) == kept
+
+
+async def test_a_refused_save_keeps_the_pin(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    await market(pool)
+    await login(pool, ui_at, await _user(pool, "r@example.com"))
+    r = await ui_at.post("/settings/venues", data={**FORM, **PIN, "name": ""})
+    assert r.status_code == 400
+    assert 'name="lat" value="35.8713"' in r.text and 'name="lng" value="139.9262"' in r.text
+
+
 async def test_an_advertiser_cannot_open_venue_settings(
     pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
 ) -> None:

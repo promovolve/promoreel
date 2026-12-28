@@ -85,6 +85,8 @@ class Venue:
     prefecture: int | None
     city: str
     street: str
+    lat: float | None  # its pin on the map; both or neither
+    lng: float | None
     kind: str | None  # a VenueKind's id
     photo: str | None
     about: str
@@ -97,8 +99,23 @@ class Venue:
         return PREFECTURES[self.prefecture - 1] + self.city + self.street
 
 
-_COLS = "id, org_id, name, prefecture, city, street, kind::text, photo, about, created_at"
-_FIELDS = ("name", "prefecture", "city", "street", "kind", "about", "photo")
+_COLS = (
+    "id, org_id, name, prefecture, city, street, lat, lng, kind::text, photo, about, created_at"
+)
+_FIELDS = ("name", "prefecture", "city", "street", "lat", "lng", "kind", "about", "photo")
+
+
+def _pin(lat: str, lng: str) -> tuple[float | None, float | None]:
+    """A form's pin: none when both are blank, else two numbers around Japan."""
+    if not lat and not lng:
+        return None, None
+    try:
+        y, x = float(lat), float(lng)
+    except ValueError:
+        y = x = 0.0
+    if not (20 <= y <= 46 and 122 <= x <= 154):  # nan and inf too
+        raise VenueError("Put the pin in Japan.")
+    return y, x
 
 
 def parse(fields: dict[str, str], kinds: Collection[str]) -> dict[str, Any]:
@@ -116,10 +133,11 @@ def parse(fields: dict[str, str], kinds: Collection[str]) -> dict[str, Any]:
     about = fields.get("about", "").strip()
     if len(about) > ABOUT_MAX:
         raise VenueError("About the venue is at most 400 characters.")
+    lat, lng = _pin(fields.get("lat", "").strip(), fields.get("lng", "").strip())
     return {
         "name": name, "prefecture": int(p) if p else None, "city": fields.get("city", "").strip(),
-        "street": fields.get("street", "").strip(), "kind": kind, "about": about,
-        "photo": fields.get("photo", "").strip() or None,
+        "street": fields.get("street", "").strip(), "lat": lat, "lng": lng, "kind": kind,
+        "about": about, "photo": fields.get("photo", "").strip() or None,
     }  # fmt: skip
 
 

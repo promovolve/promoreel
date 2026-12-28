@@ -63,6 +63,8 @@ def _venue(**kw: Any) -> Venue:
         prefecture=14,
         city="Yokohama",
         street="1-2-3",
+        lat=35.45,
+        lng=139.63,
         kind="retail",
         photo=None,
         about="Open until 22:00.",

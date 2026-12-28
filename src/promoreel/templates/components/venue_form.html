@@ -10,6 +10,7 @@
 <label>{{ t("City") }}<input name="city" value="{{ v.city }}"></label>
 <label>{{ t("Street and building") }}<input name="street" value="{{ v.street }}"></label>
 </div>
+<input type="hidden" name="lat" value="{{ v.lat or '' }}"><input type="hidden" name="lng" value="{{ v.lng or '' }}">
 <label>{{ t("Venue type") }}<select name="kind"><option value=""></option>
 {% for k, label in kinds.items() %}<option value="{{ k }}"{% if v.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select></label>

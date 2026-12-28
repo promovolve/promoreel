@@ -705,6 +705,7 @@ JA: dict[str, str] = {
     "Prefecture": "都道府県",
     "City": "市区町村",
     "Street and building": "番地・建物",
+    "Put the pin in Japan.": "ピンは日本国内に置いてください。",
     "Venue type": "種類",
     "Venue types": "設置場所の種類",
     "Japanese name": "日本語名",

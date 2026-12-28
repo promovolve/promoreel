@@ -11,7 +11,7 @@ from test_ios import AT, JAN, by_the_month, market
 
 SHIBUYA = {
     "name": "渋谷店", "prefecture": 13, "city": "渋谷区", "street": "1-2-3", "kind": None,
-    "about": "駅前", "photo": None,
+    "about": "駅前", "photo": None, "lat": None, "lng": None,
 }  # fmt: skip
 
 
@@ -51,9 +51,24 @@ def test_parse_refuses_bad_values() -> None:
         venues.parse({"name": "A", "kind": "bank"}, {"k"})
     assert venues.parse({"name": " A "}, {"k"}) == {
         "name": "A", "prefecture": None, "city": "", "street": "", "kind": None, "about": "",
-        "photo": None,
+        "photo": None, "lat": None, "lng": None,
     }  # fmt: skip
     assert venues.parse({"name": "A", "prefecture": "13", "kind": "k"}, {"k"})["kind"] == "k"
+
+
+def test_parse_reads_a_pin() -> None:
+    v = venues.parse({"name": "A", "lat": "35.8713", "lng": "139.9262"}, set())
+    assert (v["lat"], v["lng"]) == (35.8713, 139.9262)
+
+
+@pytest.mark.parametrize(
+    ("lat", "lng"),
+    [("35.8", ""), ("", "139.9"), ("x", "139.9"), ("nan", "139.9"), ("inf", "139.9"),
+     ("51.5", "-0.1"), ("139.9", "35.8")],
+)  # fmt: skip
+def test_parse_refuses_half_a_pin_or_one_outside_japan(lat: str, lng: str) -> None:
+    with pytest.raises(VenueError, match="Put the pin in Japan."):
+        venues.parse({"name": "A", "lat": lat, "lng": lng}, set())
 
 
 async def _two_places(conn: AsyncConnection, slot_id: UUID, org_id: UUID) -> tuple[UUID, UUID]:
