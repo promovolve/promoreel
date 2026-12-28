@@ -155,3 +155,7 @@ name "Promoreel" is not licensed: a fork must use another name.
 
 The venue maps load their tiles from 国土地理院 (the Geospatial Information Authority of Japan). The bundled
 browser libraries' licences are served at `/static/design/licenses.md`.
+
+The venue search's stations (`src/promoreel/static/stations.json`) come from 「国土数値情報（鉄道データ）」 by the
+Ministry of Land, Infrastructure, Transport and Tourism (2025 edition, CC BY 4.0,
+<https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html>), edited by `dev/stations.py`.
