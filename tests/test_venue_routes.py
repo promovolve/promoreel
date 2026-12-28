@@ -558,6 +558,21 @@ async def test_the_search_offers_six_months(
     clock[0] = datetime(2027, 1, 1, 3, tzinfo=UTC)  # begun: too late for a whole month
     months, chosen = _months((await ui_at.get("/venues")).text)
     assert (months[0], months[-1], chosen) == ("2027-02", "2027-07", ["2027-02"])
+    clock[0] = datetime(2027, 10, 15, 3, tzinfo=UTC)  # over the year's end
+    months, _ = _months((await ui_at.get("/venues")).text)
+    assert months == ["2027-11", "2027-12", "2028-01", "2028-02", "2028-03", "2028-04"]
+
+
+async def test_a_web_page_result_has_a_price_and_no_plays(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        await by_the_month(conn, m.kiosk_slot.id)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    page = (await ui_at.get("/venues")).text
+    assert _cards(page)[0] == "Kiosk Door Web page example.com ¥5,000"
+    assert f'href="/book?slot={m.kiosk_slot.id}&amp;by=month&amp;from=2027-01-01"' in page
 
 
 async def _result(ui_at: httpx.AsyncClient, venue: venues.Venue, **q: str) -> tuple[str, str]:

@@ -9,26 +9,24 @@
 <h1>{{ t("Find a slot") }}</h1>
 <div id="find">
 <form method="get" action="/venues" class="bar" hx-get="/venues" hx-target="#find" hx-select="#find" hx-swap="outerHTML" hx-push-url="true">
-  <div class="three">
-    <label>{{ t("Month") }}<select name="month">
-      {% for m in months %}<option value="{{ m.strftime("%Y-%m") }}"{% if f.month == m %} selected{% endif %}>{{ t("{m}/{y}").format(m=m.month, y=m.year) }}</option>{% endfor %}
-    </select></label>
-    <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
-      {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
-    </select></label>
-    {% if f.prefecture %}
-    <label>{{ t("City") }}<select name="city"><option value="">{{ t("Any") }}</option>
-      {% for c in areas.get(f.prefecture, []) %}<option value="{{ c }}"{% if f.city == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
-    </select></label>
-    {% endif %}
-    <label>{{ t("Venue type") }}<select name="kind"><option value="">{{ t("Any") }}</option>
-      {% for k, label in kinds.items() %}<option value="{{ k }}"{% if f.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select></label>
-    <label>{{ t("Type") }}<select name="placement"><option value="">{{ t("Any") }}</option>
-      <option value="screen"{% if f.placement == "screen" %} selected{% endif %}>{{ t("Screen") }}</option>
-      <option value="page"{% if f.placement == "page" %} selected{% endif %}>{{ t("Web page") }}</option>
-    </select></label>
-  </div>
+  <label>{{ t("Month") }}<select name="month">
+    {% for m in months %}<option value="{{ m.strftime("%Y-%m") }}"{% if f.month == m %} selected{% endif %}>{{ t("{m}/{y}").format(m=m.month, y=m.year) }}</option>{% endfor %}
+  </select></label>
+  <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
+    {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
+  </select></label>
+  {% if f.prefecture %}
+  <label>{{ t("City") }}<select name="city"><option value="">{{ t("Any") }}</option>
+    {% for c in areas.get(f.prefecture, []) %}<option value="{{ c }}"{% if f.city == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select></label>
+  {% endif %}
+  <label>{{ t("Venue type") }}<select name="kind"><option value="">{{ t("Any") }}</option>
+    {% for k, label in kinds.items() %}<option value="{{ k }}"{% if f.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <label>{{ t("Type") }}<select name="placement"><option value="">{{ t("Any") }}</option>
+    <option value="screen"{% if f.placement == "screen" %} selected{% endif %}>{{ t("Screen") }}</option>
+    <option value="page"{% if f.placement == "page" %} selected{% endif %}>{{ t("Web page") }}</option>
+  </select></label>
   <button id="search">{{ t("Search") }}</button>
 </form>
 {% if cards %}
