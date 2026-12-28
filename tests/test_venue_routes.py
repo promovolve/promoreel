@@ -1,6 +1,6 @@
 import hashlib
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -380,7 +380,7 @@ async def test_the_directory_lists_venues_then_slots_without_one(
     cards = _cards(page)
     assert len(cards) == 3
     assert "渋谷店" in cards[0] and "Mart" in cards[0] and "東京都渋谷区" in cards[0]
-    assert "Retail" in cards[0] and "1 slot" in cards[0]
+    assert "Retail" in cards[0] and "Not sold by the month" in cards[0]
     assert cards[1].startswith("Kiosk") and "Door" in cards[1]
     assert cards[2].startswith("Mart") and "Home" in cards[2]
     assert f'href="/book?venue={s.id}"' in page and f'href="/book?slot={m.slot.id}"' in page
@@ -427,8 +427,8 @@ async def test_advertiser_nav_book_goes_to_the_directory(
     home = (await ui_at.get("/")).text
     assert 'href="/venues"' in home and 'href="/book"' not in home
     page = await ui_at.get("/venues")
-    assert page.status_code == 200 and 'href="/book"' in page.text
-    assert "All venues" in page.text and "Find a slot" in page.text
+    assert page.status_code == 200 and 'href="/book"' not in page.text
+    assert "All venues" not in page.text and "Find a slot" in page.text
 
 
 async def test_a_city_of_another_prefecture_is_dropped(
@@ -535,3 +535,80 @@ async def test_advertisers_see_a_web_slots_sites_never_a_test_site(
     page = (await ui_at.get(f"/book?slot={m.slot.id}")).text
     flat = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page))
     assert "Web page example.com" in flat and "localhost" not in page
+
+
+def _months(page: str) -> tuple[list[str], list[str]]:
+    """The search's months, and the chosen one."""
+    return (re.findall(r'<option value="(\d{4}-\d\d)"', page),
+            re.findall(r'<option value="(\d{4}-\d\d)" selected', page))  # fmt: skip
+
+
+async def test_the_search_offers_six_months(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient, clock: list[datetime]
+) -> None:
+    await market(pool)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    year = [f"2027-{n:02}" for n in range(1, 7)]
+    assert _months((await ui_at.get("/venues")).text) == (year, ["2027-01"])
+    for bad in ("2027-13", "x", "2026-11", "2030-01"):
+        r = await ui_at.get("/venues", params={"month": bad})
+        assert r.status_code == 200 and _months(r.text) == (year, ["2027-01"])
+    clock[0] = datetime(2026, 12, 31, 3, tzinfo=UTC)  # the last day: tomorrow can still be booked
+    assert _months((await ui_at.get("/venues")).text)[1] == ["2027-01"]
+    clock[0] = datetime(2027, 1, 1, 3, tzinfo=UTC)  # begun: too late for a whole month
+    months, chosen = _months((await ui_at.get("/venues")).text)
+    assert (months[0], months[-1], chosen) == ("2027-02", "2027-07", ["2027-02"])
+
+
+async def _result(ui_at: httpx.AsyncClient, venue: venues.Venue, **q: str) -> tuple[str, str]:
+    """The venue's result: its words, and its link's address after the venue."""
+    page = (await ui_at.get("/venues", params=q)).text
+    link = re.search(rf'href="/book\?venue={venue.id}([^"]*)"', page)
+    assert link
+    return next(c for c in _cards(page) if venue.name in c), link[1].replace("&amp;", "&")
+
+
+async def test_a_result_says_its_price_and_opens_its_month(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    s = await _shop(pool, m)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    card, link = await _result(ui_at, s)
+    assert "Not sold by the month" in card and link == ""
+    async with pool.connection() as conn:
+        await by_the_month(conn, m.slot.id)
+    card, link = await _result(ui_at, s)
+    assert re.search(r"¥5,000 · At least \d+ plays an hour", card) and "From" not in card
+    assert link == "&by=month&from=2027-01-01"
+    opened = (await ui_at.get(f"/book?venue={s.id}{link}")).text
+    assert _cell(opened, JAN)
+    card, link = await _result(ui_at, s, month="2027-03", prefecture="13")
+    assert "¥5,000" in card and link == "&by=month&from=2027-03-01"
+    async with pool.connection() as conn:
+        dear = await make_slot(conn, m.owner, "Dear")
+        await as_screen(conn, dear.id)
+        await pair_screen(conn, dear.id, s.id)
+        await by_the_month(conn, dear.id, price=8000)
+    assert "From ¥5,000 ·" in (await _result(ui_at, s))[0]
+    ui_at.headers["Accept-Language"] = "ja"
+    assert "¥5,000から · 1時間に最低" in (await _result(ui_at, s))[0]
+
+
+async def test_a_full_result_says_so_and_opens_when_free(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    s = await _shop(pool, m)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    async with pool.connection() as conn:
+        await by_the_month(conn, m.slot.id)
+        await bookings.book(conn, m.slot.id, await _sha(conn, m), JAN, date(2027, 1, 31))
+    card, link = await _result(ui_at, s)
+    assert "Full · free from 2/2027" in card and link == "&by=month&from=2027-02-01"
+    ui_at.headers["Accept-Language"] = "ja"
+    assert "満枠 · 2月から空きあり" in (await _result(ui_at, s))[0]
+    async with pool.connection() as conn:
+        await bookings.book(conn, m.slot.id, await _sha(conn, m), FEB, date(2027, 3, 31))
+    card, link = await _result(ui_at, s)
+    assert card.endswith("満枠") and link == "&by=month&from=2027-01-01"

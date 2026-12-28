@@ -2,15 +2,15 @@
 Functions take `conn`, never commit."""
 
 from collections.abc import Collection
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
 from psycopg import AsyncConnection
 
 from promoreel.i18n import TemplateError
-from promoreel.ios import BOOKABLE, SLOT_COLS
+from promoreel.ios import BOOKABLE, SLOT_COLS, Offerable, find_slots, starts
 from promoreel.sites import shown_hosts
 from promoreel.slots import Slot
 
@@ -206,27 +206,36 @@ class Card:
     venue: Venue | None
     owner: str
     slot: Slot | None  # set only when venue is None
-    slots: int
     sites: list[str] = field(default_factory=list[str])  # a page slot's verified sites
+    # the month asked for, as the booking table sells it
+    offer: Offerable | None = None  # the lowest price still free
+    varies: bool = False  # what is free has more than one price
+    full: bool = False  # sold by the month, and nothing free
+    free_from: date | None = None  # when full: the next month with something free, if soon
+    opens: date | None = None  # the month its booking table opens at; None: not sold by the month
 
 
 async def directory(
-    conn: AsyncConnection, prefecture: int | None, city: str, kind: str | None,
-    placement: str | None,
+    conn: AsyncConnection, advertiser_id: UUID, month: date, prefecture: int | None, city: str,
+    kind: str | None, placement: str | None, at: datetime | None = None,
 ) -> list[Card]:  # fmt: skip
-    """Venues by area then name, then slots in no venue by owner then name. A filter that is
-    set leaves out what has no value for it; ponytail: no paging, fine for a few hundred venues."""
+    """What is free that month, then what isn't sold by the month, then what is full. In each,
+    venues by area then name, then slots in no venue by owner then name. A filter that is set
+    leaves out what has no value for it.
+
+    ponytail: no paging, and find_slots makes about seven small queries a slot (0.25 s for 200
+    slots on a local database); one query for them all when that is too slow."""
     cols = ", ".join("t." + c.strip() for c in _COLS.split(","))
     cur = await conn.execute(
-        f"""select {cols}, o.name, count(distinct s.id) from venues t join {_LIVE}
+        f"""select distinct {cols}, o.name from venues t join {_LIVE}
             join orgs o on o.id = s.org_id where {BOOKABLE}
             and (%(p)s::smallint is null or t.prefecture = %(p)s)
             and (%(c)s = '' or t.city = %(c)s) and (%(k)s::text is null or t.kind::text = %(k)s)
             and coalesce(%(pl)s, 'screen') = 'screen'
-            group by t.id, o.name order by t.prefecture nulls last, t.city, t.name""",
+            order by t.prefecture nulls last, t.city, t.name""",
         {"p": prefecture, "c": city, "k": kind, "pl": placement},
     )
-    out = [Card(Venue(*r[:-2]), r[-2], None, r[-1]) for r in await cur.fetchall()]
+    out = [Card(Venue(*r[:-1]), r[-1], None) for r in await cur.fetchall()]
     if prefecture is None and not city and kind is None:
         cur = await conn.execute(
             f"""select {SLOT_COLS}, o.name from slots s join orgs o on o.id = s.org_id
@@ -237,8 +246,47 @@ async def directory(
         )
         rows = await cur.fetchall()
         hosts = await shown_hosts(conn, [r[0] for r in rows])
-        out += [Card(None, r[-1], Slot(*r[:-1]), 1, hosts.get(r[0], [])) for r in rows]
-    return out
+        out += [Card(None, r[-1], Slot(*r[:-1]), hosts.get(r[0], [])) for r in rows]
+
+    async def sold(first: date) -> dict[UUID, list[Offerable]]:
+        """What is on sale for the month, by venue, or by slot when it stands in none."""
+        found = [o for o in await find_slots(conn, advertiser_id, first, "month", 1, at)
+                 if not o.daypart.closed]  # fmt: skip
+        stands = await places(conn, {o.slot.id for o in found})
+        by: dict[UUID, list[Offerable]] = {}
+        for o in found:
+            for key in [v.id for v in stands.get(o.slot.id, [])] or [o.slot.id]:
+                by.setdefault(key, []).append(o)
+        return by
+
+    def priced(card: Card) -> Card:
+        if not (offers := now.get(_key(card))):
+            return card
+        free = [o for o in offers if not o.full]
+        if not free:
+            return replace(card, full=True, opens=month)
+        best = min(free, key=lambda o: (o.quote.amount, -(o.daypart.least_plays or 0)))
+        varies = len({o.quote.amount for o in free}) > 1
+        return replace(card, offer=best, varies=varies, opens=month)
+
+    now = await sold(month)
+    out = [priced(c) for c in out]
+    if any(c.full for c in out):
+        for later in reversed(starts("month", month)[1:]):  # the nearest is written last
+            then = await sold(later)
+            out = [
+                replace(c, free_from=later, opens=later)
+                if c.full and any(not o.full for o in then.get(_key(c), []))
+                else c
+                for c in out
+            ]
+    return sorted(out, key=lambda c: 0 if c.offer else 2 if c.full else 1)
+
+
+def _key(card: Card) -> UUID:
+    at = card.venue or card.slot
+    assert at
+    return at.id
 
 
 async def areas(conn: AsyncConnection) -> dict[int, list[str]]:

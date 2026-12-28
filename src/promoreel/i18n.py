@@ -735,8 +735,9 @@ JA: dict[str, str] = {
     "Find a slot": "配信面を探す",
     "All venues": "すべての設置場所",
     "Any": "すべて",
-    "1 slot": "配信面 1",
-    "{n} slots": "配信面 {n}",
+    "From {price}": "{price}から",
+    "Full · free from {m}/{y}": "満枠 · {m}月から空きあり",
+    "Not sold by the month": "月単位の販売なし",
     "Nothing matches. Clear a filter to see more.":
         "該当するものはありません。条件を外してください。",
     "Hours": "時間",

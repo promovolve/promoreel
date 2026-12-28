@@ -1,13 +1,15 @@
+from datetime import date
 from uuid import UUID
 
 import pytest
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from promoreel import ios, screens, venues
+from promoreel import bookings, ios, screens, venues
 from promoreel.venues import VenueError
 from helpers import as_screen, pair_screen, paired, plays_on
-from test_ios import AT, JAN, by_the_month, market
+from test_ios import AT, FEB, JAN, Market, by_the_month, make_slot, market
+from test_ios import _sha  # pyright: ignore[reportPrivateUsage]
 
 SHIBUYA = {
     "name": "渋谷店", "prefecture": 13, "city": "渋谷区", "street": "1-2-3", "kind": None,
@@ -89,7 +91,7 @@ async def test_a_slot_at_two_places_is_found_at_both(pool: AsyncConnectionPool) 
         for place in (nagareyama, kashiwa):
             sold = await ios.periods(conn, m.advertiser.id, "month", JAN, AT, venue_id=place)
             assert [next(c for c in row if c).slot.id for row in sold] == [m.slot.id]
-        cards = await venues.directory(conn, None, "", None, None)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, None, AT)
         assert {c.venue.id for c in cards if c.venue} == {nagareyama, kashiwa}
         assert [p.name for p in (await venues.places(conn, [m.slot.id]))[m.slot.id]] == [
             "柏店", "流山店",
@@ -156,6 +158,126 @@ async def test_the_directory_card_of_a_page_slot_has_its_verified_sites(
     m = await market(pool)
     await plays_on(pool, m.slot.id, "localhost:8799")
     async with pool.connection() as conn:
-        cards = await venues.directory(conn, None, "", None, "page")
+        cards = await venues.directory(
+            conn, m.advertiser.id, JAN, None, "", None, "page", AT
+        )
         assert {c.slot.id: c.sites for c in cards if c.slot} == {
             m.slot.id: ["example.com"], m.kiosk_slot.id: ["example.com"]}  # fmt: skip
+
+
+JAN_END, MAR_END = date(2027, 1, 31), date(2027, 3, 31)
+
+
+async def _place(conn: AsyncConnection, m: Market, name: str, *prices: int | None) -> list[UUID]:
+    """A venue with a paired screen slot at each monthly price: its id, then theirs."""
+    v = await venues.create(conn, m.owner.id, {**SHIBUYA, "name": name})
+    out = [v.id]
+    for i, price in enumerate(prices):
+        s = await make_slot(conn, m.owner, f"{name}{i}")
+        await as_screen(conn, s.id)
+        await pair_screen(conn, s.id, v.id)
+        if price is not None:
+            await by_the_month(conn, s.id, price=price)
+        out.append(s.id)
+    return out
+
+
+async def _card(conn: AsyncConnection, m: Market, place: UUID) -> venues.Card:
+    cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "screen", AT)
+    return next(c for c in cards if c.venue and c.venue.id == place)
+
+
+async def _taken(conn: AsyncConnection, m: Market, slot_id: UUID, last: date = JAN_END) -> None:
+    await bookings.book(conn, slot_id, await _sha(conn, m), JAN, last)
+
+
+async def test_a_card_has_the_months_lowest_free_price(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        place, _, cheap = await _place(conn, m, "流山店", 5000, 3000)
+        c = await _card(conn, m, place)
+        assert c.offer and c.offer.quote.amount == 3000
+        assert (c.varies, c.full, c.opens) == (True, False, JAN)
+        await _taken(conn, m, cheap)  # a full kind's price is no use to anyone
+        c = await _card(conn, m, place)
+        assert c.offer and c.offer.quote.amount == 5000
+        assert (c.varies, c.full, c.opens) == (False, False, JAN)
+
+
+async def test_at_one_price_the_card_shows_more_plays(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        place, crowded, _ = await _place(conn, m, "流山店", 5000, 5000)
+        await conn.execute("update dayparts set positions = 3 where slot_id = %s", (crowded,))
+        c = await _card(conn, m, place)
+        assert c.offer and c.offer.daypart.positions == 1 and not c.varies
+
+
+async def test_a_full_card_says_when_it_is_free(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        place, slot = await _place(conn, m, "流山店", 5000)
+        await _taken(conn, m, slot)
+        c = await _card(conn, m, place)
+        assert (c.offer, c.full, c.free_from, c.opens) == (None, True, FEB, FEB)
+
+
+async def test_a_card_full_for_three_months_opens_at_the_chosen_one(
+    pool: AsyncConnectionPool,
+) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        place, slot = await _place(conn, m, "流山店", 5000)
+        await _taken(conn, m, slot, MAR_END)
+        c = await _card(conn, m, place)
+        assert (c.offer, c.full, c.free_from, c.opens) == (None, True, None, JAN)
+
+
+async def test_a_card_not_sold_by_the_month(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        weekly, _ = await _place(conn, m, "流山店", None)
+        c = await _card(conn, m, weekly)
+        assert (c.offer, c.full, c.opens) == (None, False, None)
+        both, slot, _ = await _place(conn, m, "柏店", 5000, None)
+        await _taken(conn, m, slot)  # all that is sold by the month is taken: full
+        assert (await _card(conn, m, both)).full
+
+
+async def test_closed_and_held_kinds_do_not_count(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        place, closed, held = await _place(conn, m, "流山店", 5000, 5000)
+        await conn.execute("update dayparts set closed = true where slot_id = %s", (closed,))
+        await conn.execute("update dayparts set positions = null where slot_id = %s", (held,))
+        c = await _card(conn, m, place)
+        assert (c.offer, c.full, c.opens) == (None, False, None)
+
+
+async def test_a_slot_at_two_places_prices_both(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        for place in await _two_places(conn, m.slot.id, m.owner.id):
+            await by_the_month(conn, m.slot.id)
+            c = await _card(conn, m, place)
+            assert c.offer and c.offer.quote.amount == 5000
+
+
+async def test_cards_come_free_then_unsold_then_full(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        _, slot = await _place(conn, m, "A店", 5000)
+        await _taken(conn, m, slot)
+        await _place(conn, m, "B店", None)
+        await _place(conn, m, "C店", 5000)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "screen", AT)
+        assert [c.venue.name for c in cards if c.venue] == ["C店", "B店", "A店"]
+
+
+async def test_a_page_slot_has_its_price(pool: AsyncConnectionPool) -> None:
+    m = await market(pool)
+    async with pool.connection() as conn:
+        await by_the_month(conn, m.kiosk_slot.id)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "page", AT)
+        got = {c.slot.id: c.offer and c.offer.quote.amount for c in cards if c.slot}
+        assert got == {m.kiosk_slot.id: 5000, m.slot.id: None}

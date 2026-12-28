@@ -1,12 +1,14 @@
 """Venues: an owner's Settings → 店舗, and the advertiser's directory of them."""
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from promoreel import assets, routes_start, venues
+from promoreel import assets, install, ios, routes_start, venues
+from promoreel.bookings import today_in
 from promoreel.i18n import t
 from promoreel.pages import (
     form,
@@ -103,8 +105,15 @@ def router() -> APIRouter:
 
     @r.get("/venues", response_class=HTMLResponse)
     async def find(request: Request, session: Session = Depends(require_advertiser)):
-        """The advertiser's directory: venues, then slots in no venue, filtered by the query."""
-        q = request.query_params
+        """The advertiser's directory: venues and slots in no venue, filtered by the query, each
+        with what it sells for the month chosen."""
+        assert session.org
+        q, now = request.query_params, request.app.state.now()
+        # six months, from the first that can still be booked whole
+        months = [ios.snap("month", today_in(install.TIMEZONE, now) + timedelta(days=1))]
+        while len(months) < 6:
+            months.append(ios.last_day("month", months[-1], 1) + timedelta(days=1))
+        month = next((m for m in months if f"{m:%Y-%m}" == q.get("month")), months[0])
         p = q.get("prefecture", "")
         prefecture = int(p) if p.isdecimal() and 1 <= int(p) <= len(venues.PREFECTURES) else None
         placement = q.get("placement") if q.get("placement") in ("screen", "page") else None
@@ -114,11 +123,14 @@ def router() -> APIRouter:
             areas = await venues.areas(conn)
             city = q.get("city", "")  # dropped when not in the prefecture, as after changing it
             city = city if city in areas.get(prefecture or 0, []) else ""
-            cards = await venues.directory(conn, prefecture, city, kind, placement)
+            cards = await venues.directory(
+                conn, session.org.id, month, prefecture, city, kind, placement, now
+            )
         return render(
             request, "venues.html", cards=cards, areas=areas, prefectures=venues.PREFECTURES,
-            kinds=kinds, f={"prefecture": prefecture, "city": city, "kind": kind,
-                                   "placement": placement},
+            kinds=kinds, months=months,
+            f={"month": month, "prefecture": prefecture, "city": city, "kind": kind,
+               "placement": placement},
         )  # fmt: skip
 
     return r

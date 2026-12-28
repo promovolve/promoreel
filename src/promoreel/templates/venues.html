@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% from "components/alert.html" import note with context %}
 {% block title %}{{ t("Find a slot") }} · {{ site }}{% endblock %}
+{% macro sells(c) %}<span>{% if c.offer %}{% set price = c.offer.quote.amount|money %}{{ t("From {price}").format(price=price) if c.varies else price }}{% if c.offer.slot.placement == "screen" %} · {{ t("At least {n} plays an hour").format(n=c.offer.daypart.least_plays) }}{% endif %}
+    {%- elif c.free_from %}{{ t("Full · free from {m}/{y}").format(m=c.free_from.month, y=c.free_from.year) }}
+    {%- elif c.full %}{{ t("Full") }}
+    {%- else %}{{ t("Not sold by the month") }}{% endif %}</span>{% endmacro %}
 {% block main %}
 <h1>{{ t("Find a slot") }}</h1>
-<p><a href="/book">{{ t("All venues") }}</a></p>
 <div id="find">
 <form method="get" action="/venues" class="bar" hx-get="/venues" hx-target="#find" hx-select="#find" hx-swap="outerHTML" hx-push-url="true">
   <div class="three">
+    <label>{{ t("Month") }}<select name="month">
+      {% for m in months %}<option value="{{ m.strftime("%Y-%m") }}"{% if f.month == m %} selected{% endif %}>{{ t("{m}/{y}").format(m=m.month, y=m.year) }}</option>{% endfor %}
+    </select></label>
     <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
       {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
     </select></label>
@@ -34,18 +40,19 @@
 <ul class="cards">
   {% for c in cards %}
   {% if c.venue %}{% set s = c.venue %}
-  <li class="card"{% if s.lat %} data-lat="{{ s.lat }}" data-lng="{{ s.lng }}"{% endif %}><a href="/book?venue={{ s.id }}">
+  <li class="card"{% if s.lat %} data-lat="{{ s.lat }}" data-lng="{{ s.lng }}"{% endif %}><a href="/book?venue={{ s.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
     {% if s.photo %}<img src="{{ media_url(s.photo) }}" alt="" class="venue-photo">{% endif %}
     <b>{{ s.name }}</b>
     <span>{{ c.owner }}{% if s.kind %} · {{ kinds[s.kind] }}{% endif %}</span>
     {% if s.prefecture %}<span class="quiet">{{ prefectures[s.prefecture - 1] }}{{ s.city }}</span>{% endif %}
-    <span class="quiet">{{ t("1 slot") if c.slots == 1 else t("{n} slots").format(n=c.slots) }}</span>
+    {{ sells(c) }}
   </a></li>
   {% else %}
-  <li class="card"><a href="/book?slot={{ c.slot.id }}">
+  <li class="card"><a href="/book?slot={{ c.slot.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
     <b>{{ c.owner }}</b>
     <span>{{ c.slot.name }}</span>
     <span class="quiet">{{ t("Screen") if c.slot.placement == "screen" else t("Web page") }}{% if c.sites %} {{ c.sites|map("host")|join(" · ") }}{% endif %}</span>
+    {{ sells(c) }}
   </a></li>
   {% endif %}
   {% endfor %}
