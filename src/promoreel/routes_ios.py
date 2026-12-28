@@ -88,10 +88,6 @@ def router() -> APIRouter:
             return venue, await accounts.org_name(conn, venue.org_id), {"venue_id": venue.id}
         return None, "", {"slot_id": slot_id} if slot_id else {}
 
-    def map_link(venue: venues.Venue | None) -> str | None:
-        known = venue and venue.prefecture and venue.city
-        return venues.map_link(venue.address) if venue and known else None
-
     async def place_page(
         request: Request, session: Session, f: dict[str, str], status: int = 200,
         error: str | None = None,
@@ -136,7 +132,7 @@ def router() -> APIRouter:
             request, "place.html", status, error=error, venue=venue, owner=owner, kinds=kinds,
             rows=rows, places=places, hosts=hosts, here=here, by=by, columns=columns, taken=taken,
             spans=[(c, ios.last_day(by, c, 1)) for c in columns],
-            drafts=unsent, hours_text=hours_text, link=map_link(venue),
+            drafts=unsent, hours_text=hours_text,
         )  # fmt: skip
 
     async def deal_page(

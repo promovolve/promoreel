@@ -83,7 +83,6 @@ _KEPT = {"id": "1", "reason": "Not a fit for this venue."}
 _DECIDE = (
     '{{ c.decide("/inbox/1", 1, "Acme", "The advertiser is told, and the dates are freed.") }}'
 )
-_LINK = "https://www.google.com/maps/search/?api=1&query=Yokohama"
 
 EXAMPLES = [
     Example("alert", "error", '{{ c.alert(error="Enter a positive amount.") }}'),
@@ -160,23 +159,21 @@ EXAMPLES = [
     Example(
         "venue_head",
         "full",
-        "{{ c.venue_head(venue, owner, kinds, link) }}",
+        "{{ c.venue_head(venue, owner, kinds) }}",
         {
             "venue": _venue(photo=_PHOTO),
             "owner": "Hanamaru",
             "kinds": {"retail": "Retail"},
-            "link": _LINK,
         },
     ),
     Example(
         "venue_head",
         "bare",
-        "{{ c.venue_head(venue, owner, kinds, link) }}",
+        "{{ c.venue_head(venue, owner, kinds) }}",
         {
-            "venue": _venue(prefecture=None, kind=None, about=""),
+            "venue": _venue(prefecture=None, kind=None, about="", lat=None, lng=None),
             "owner": "Hanamaru",
             "kinds": {"retail": "Retail"},
-            "link": None,
         },
     ),
     Example(

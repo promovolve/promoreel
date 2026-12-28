@@ -747,7 +747,6 @@ JA: dict[str, str] = {
     "Choose an ad before sending.": "送信する前に広告を選んでください。",
     "That month was just taken. Pick another.":
         "その月は満枠になりました。別の月を選んでください。",
-    "Open in Google Maps": "Google マップで開く",
     "Add a venue": "設置場所を追加",
     "Add a venue first.": "先に設置場所を追加してください。",
     "An admin adds venues.": "設置場所は管理者が登録します。",

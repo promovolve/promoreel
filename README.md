@@ -148,10 +148,10 @@ The phone must trust mkcert's root certificate (`rootCA.pem` in the folder `mkce
 
 ## Licence
 
-The venue maps load their tiles from 国土地理院 (the Geospatial Information Authority of Japan). The bundled
-browser libraries' licences are served at `/static/design/licenses.md`.
-
 Promoreel is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only; see
 [LICENSE](LICENSE)): anyone may run it, and anyone who offers a modified Promoreel to others over a
 network must offer them its source. Cuelay, which makes and plays the ads, is under Apache-2.0. The
 name "Promoreel" is not licensed: a fork must use another name.
+
+The venue maps load their tiles from 国土地理院 (the Geospatial Information Authority of Japan). The bundled
+browser libraries' licences are served at `/static/design/licenses.md`.

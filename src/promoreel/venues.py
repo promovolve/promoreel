@@ -5,7 +5,6 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlencode
 from uuid import UUID
 
 from psycopg import AsyncConnection
@@ -191,11 +190,6 @@ async def get(conn: AsyncConnection, venue_id: UUID) -> Venue | None:
     cur = await conn.execute(f"select {_COLS} from venues where id = %s", (venue_id,))
     row = await cur.fetchone()
     return Venue(*row) if row else None
-
-
-def map_link(address: str) -> str:
-    """Google Maps' search for `address`, which needs no key."""
-    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": address})
 
 
 # a place's slots, through the live screens that stand there

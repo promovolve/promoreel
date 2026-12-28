@@ -52,6 +52,14 @@ function searchMap(el: HTMLElement): L.Map {
   return map;
 }
 
+/** A venue's own map, on its booking page: its pin and nothing to open. */
+function placeMap(el: HTMLElement): L.Map {
+  const at: L.LatLngTuple = [Number(el.dataset.lat), Number(el.dataset.lng)];
+  const map = baseMap(el).setView(at, 16);
+  L.marker(at, pin(el.dataset.name!, { interactive: false, keyboard: false })).addTo(map);
+  return map;
+}
+
 const DATA = '住所データ: <a href="https://github.com/geolonia/japanese-addresses-v2" target="_blank" rel="noopener">Geolonia</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>)、アドレス・ベース・レジストリ（デジタル庁）をもとに作成';
 const JAPAN: L.LatLngBoundsLiteral = [[30, 129], [45.5, 146]];
 const lookups = new Map<HTMLFormElement, Promise<void>>(); // each form's lookup still running
@@ -133,7 +141,7 @@ const sized = new ResizeObserver(entries => {
   for (const { contentRect, target } of entries) {
     if (!contentRect.width) continue;
     sized.unobserve(target);
-    drawn.set(target, (target.matches('.pin-map') ? pinMap : searchMap)(target as HTMLElement));
+    drawn.set(target, (target.matches('.pin-map') ? pinMap : target.matches('.place-map') ? placeMap : searchMap)(target as HTMLElement));
   }
 });
 

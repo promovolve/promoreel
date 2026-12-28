@@ -290,20 +290,21 @@ async def test_a_bad_month_is_refused(
     assert await _lines(pool) == 0
 
 
-async def test_the_map_link_needs_a_city(
+async def test_a_venues_page_shows_its_pin_on_our_own_map(
     pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
 ) -> None:
     m = await market(pool)
-    s = await _shop(pool, m, street="1-2 A&B #3")
+    s = await _shop(pool, m, lat=35.8713, lng=139.9262)
     await login(pool, ui_at, await _user(pool, "b@example.com"))
     url = f"/book?venue={s.id}"
-    page = (await ui_at.get(url)).text  # a link to the map, never an embedded one
-    assert "<iframe" not in page
-    assert "https://www.google.com/maps/search/?api=1&amp;query=" in page and "A%26B" in page
-    async with pool.connection() as conn:
-        await venues.update(conn, m.owner.id, s.id, {**SHIBUYA, "city": ""})
     page = (await ui_at.get(url)).text
-    assert "<iframe" not in page and "google.com/maps/search" not in page
+    assert 'class="map place-map"' in page and "/static/design/map.js" in page
+    assert 'data-lat="35.8713" data-lng="139.9262"' in page and "google.com" not in page
+    async with pool.connection() as conn:
+        await venues.update(conn, m.owner.id, s.id, SHIBUYA)
+    page = (await ui_at.get(url)).text
+    assert "東京都渋谷区1-2-3" in page  # no pin: the address alone
+    assert "place-map" not in page and "google.com" not in page
 
 
 async def test_an_unknown_venue_is_404_and_an_empty_one_says_so(

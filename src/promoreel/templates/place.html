@@ -9,7 +9,7 @@
 {% block main %}
 {% set wd = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")] %}
 <h1>{{ t("Book a slot") }}</h1>
-{% if venue %}{{ venue_head(venue, owner, kinds, link) }}{% endif %}
+{% if venue %}{{ venue_head(venue, owner, kinds) }}{% endif %}
 {% if drafts %}
 <ul class="drafts">
   {% for io, lines, name in drafts %}
@@ -60,3 +60,4 @@
 {% call note("note") %}{{ t("Nothing is on sale here.") }}{% endcall %}
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if venue and venue.lat %}<script type="module" src="/static/design/map.js"></script>{% endif %}{% endblock %}
