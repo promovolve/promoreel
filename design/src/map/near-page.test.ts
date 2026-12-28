@@ -29,10 +29,11 @@ const search = async (text: string, answer?: unknown) => {
   await swap();
   if (answer) { asked.at(-1)!.give(answer); await settle(); }
 };
-const open = async (html = LIST) => {
-  document.body.innerHTML = `<form><input id="near" list="places"><datalist id="places"></datalist></form>
+const body = (html: string) => `<form><input id="near" list="places"><datalist id="places"></datalist></form>
     <p id="near-says" data-addresses="/a" data-far="約{d}" data-near="{place}から近い順" data-lot="入力した住所から近い順" data-centre="{place}の中心から近い順" data-missing="missing"></p>
     <div id="find">${html}</div>`;
+const open = async (html = LIST) => {
+  document.body.innerHTML = body(html);
   vi.resetModules();
   for (const [kind, heard] of listening.splice(0)) document.removeEventListener(kind, heard); // the last load's
   await import('./main');
@@ -141,6 +142,19 @@ test("a pin's box says how far it is", async () => {
   const pin = [...document.querySelectorAll<HTMLElement>('.pin')].find(p => p.title === '近い')!;
   pin.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   expect(document.querySelector('.leaflet-popup-content')!.textContent).toContain('約1.1 km');
+});
+
+test('Back between searches brings a new page body: the place stays, and still suggests', async () => {
+  await search('渋谷区', found(2));
+  document.body.innerHTML = body(LIST);
+  document.dispatchEvent(new Event('htmx:after:swap'));
+  await settle();
+  expect([box().value, names()[0], sessionStorage.getItem('near')]).toEqual(['渋谷区', '近い', '渋谷区']);
+  box().dispatchEvent(new Event('focus'));
+  await settle();
+  box().value = '新渋';
+  box().dispatchEvent(new Event('input'));
+  expect(document.querySelectorAll('#places option')).toHaveLength(1);
 });
 
 test('names are suggested while typing', async () => {

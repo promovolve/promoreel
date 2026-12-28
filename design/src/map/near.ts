@@ -5,22 +5,22 @@ export { metres };
 export type Station = [name: string, lat: number, lng: number];
 export type Near = At & { kind: Found['kind'] | 'station'; name: string };
 
-/** A station's name as compared: one width, ヶ as ケ, no 駅 and no （by-name）. */
-const plain = (name: string) => name.normalize('NFKC').replace(/\s/g, '').replace(/ヶ/g, 'ケ').replace(/\(.*/, '').replace(/駅$/, '');
+/** A station's name as compared: one width, ヶ and が as ケ, no 駅 and no （by-name）. */
+const plain = (name: string) => name.normalize('NFKC').replace(/\s/g, '').replace(/[ヶが]/g, 'ケ').replace(/\(.*/, '').replace(/駅$/, '');
 export const stationName = (name: string) => (name.endsWith('駅') ? name : `${name}駅`);
 
-/** An address, else a station: of several with the name, the one nearest any of `venues`. */
+/** A station, unless it is an address or a city's whole name: the address files read 大井町駅 as a town
+ *  far off. Of several with the name, the one nearest any of `venues`. */
 export async function findNear(text: string, normalize: Normalizer, stations: Station[], venues: At[]): Promise<Near | null> {
   const typed = text.trim().replace(POSTCODE, '');
   const name = plain(typed);
   if (!name) return null;
-  const address = await locate(typed, normalize);
-  if (address) return address;
   const nearest = (at: At) => Math.min(...venues.map(v => metres(at, v)));
   const [found] = stations.filter(s => plain(s[0]) === name)
     .map(([name, lat, lng]) => ({ lat, lng, kind: 'station' as const, name: stationName(name) }))
     .map(at => ({ at, off: nearest(at) })).sort((a, b) => (a.off === b.off ? 0 : a.off - b.off));
-  return found?.at ?? null;
+  const address = await locate(typed, normalize);
+  return address && (!found || address.name === typed) ? address : found?.at ?? null;
 }
 
 /** A distance as read: to 50 m, then to 100 m, then to a kilometre. */

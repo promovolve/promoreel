@@ -613,7 +613,7 @@ async def test_the_place_typed_stays_in_the_browser(
     box = re.search(r'<input[^>]*id="near"[^>]*>', page)
     assert box and "name=" not in box[0]  # a form sends only what has a name
     assert 'name="prefecture"' not in page and 'name="city"' not in page
-    assert page.index("</form>") < page.index('id="find"')  # a search never swaps the box away
+    assert page.index('id="search"') < page.index('id="find"')  # a search never swaps the box away
     assert re.search(rf'id="near-says"[^>]*data-addresses="{re.escape(GEOLONIA)}"', page, re.S)
 
 

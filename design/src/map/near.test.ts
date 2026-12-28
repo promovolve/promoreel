@@ -3,10 +3,12 @@ import { expect, test, vi } from 'vitest';
 import { far, findNear, metres, suggest, type Station } from './near';
 
 const STATIONS: Station[] = [['府中', 34.56, 133.23], ['府中', 35.67, 139.48], ['柏', 35.862, 139.971], ['渋谷', 35.659, 139.702],
-  ['西鉄福岡（天神）', 33.59, 130.4], ['富山駅', 36.7, 137.21], ['霞ケ関', 35.67, 139.75]];
+  ['西鉄福岡（天神）', 33.59, 130.4], ['富山駅', 36.7, 137.21], ['霞ケ関', 35.67, 139.75], ['大井町', 35.606, 139.735], ['川越市', 35.914, 139.48], ['中央区役所前', 43.05, 141.34]];
 const TOKYO = [{ lat: 35.7, lng: 139.7 }];
 const KNOWN: Record<string, [number, string, string]> = {
   '東京都渋谷区道玄坂1-12-1': [8, '渋谷区', '道玄坂一丁目'], '流山市おおたかの森西1-1': [3, '流山市', 'おおたかの森西一丁目'], '柏市': [2, '柏市', ''],
+  // the library drops 郡, and what it can't read after a city
+  '大井町': [2, '足柄上郡大井町', ''], '大井町駅': [2, '足柄上郡大井町', ''], '川越市': [2, '川越市', ''], '川越市駅': [2, '川越市', ''], '中央区役所前': [2, '中央区', ''],
 };
 const normalize = vi.fn(async (a: string) => {
   const k = KNOWN[a];
@@ -25,6 +27,12 @@ test.each([
   ['西鉄福岡', 'station', '西鉄福岡（天神）駅'],
   ['富山', 'station', '富山駅'],
   ['霞ヶ関駅', 'station', '霞ケ関駅'],
+  ['霞が関', 'station', '霞ケ関駅'],
+  ['大井町', 'station', '大井町駅'],
+  ['大井町駅', 'station', '大井町駅'],
+  ['川越市駅', 'station', '川越市駅'],
+  ['川越市', 'city', '川越市'],
+  ['中央区役所前', 'station', '中央区役所前駅'],
 ])('%s is a %s', async (text, kind, name) => {
   expect(await find(text)).toMatchObject({ kind, name });
 });

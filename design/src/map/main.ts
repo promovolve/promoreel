@@ -66,6 +66,7 @@ function mark(map: L.Map, at: Near): void {
   here?.remove();
   const html = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="4"/></svg>';
   here = L.marker([at.lat, at.lng], { icon: L.divIcon({ className: 'here', html, iconSize: [24, 24] }), interactive: false, keyboard: false }).addTo(map);
+  map.invalidateSize(); // the distances may have brought a scrollbar
   const near = spots(document).sort((a, b) => metres(at, a) - metres(at, b)).slice(0, 3);
   map.fitBounds(L.latLngBounds([at, ...near].map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
   map.attributionControl.addAttribution(DATA).addAttribution(STATIONS);
@@ -277,10 +278,13 @@ const allStations = () => (stations ??= (json('/static/stations.json') as Promis
 let turn = 0; // the last search wins
 let last = ''; // the text `from` was found for: new results ask nothing again
 
+let boxed: HTMLInputElement | undefined; // a new one when Back brings a new page body
+
 /** Orders the results from the place typed: nearest first, in each of the server's groups. */
 async function near(): Promise<void> {
   const [box, says] = [document.querySelector<HTMLInputElement>('#near'), document.querySelector<HTMLElement>('#near-says')];
   if (!box || !says) return;
+  if (box !== boxed) nearBox(boxed = box);
   const mine = ++turn;
   const text = box.value.trim();
   tab(() => sessionStorage.setItem(KEPT, text));
@@ -326,8 +330,6 @@ function nearBox(box: HTMLInputElement): void {
 }
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `@layer leaflet { ${css} }` }));
-const box = document.querySelector<HTMLInputElement>('#near');
-if (box) nearBox(box);
 const show = () => {
   void near(); // first: it lets go of the last place before the new map is drawn round it
   start(document);
