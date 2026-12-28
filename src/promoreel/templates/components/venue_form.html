@@ -12,7 +12,10 @@
 </div>
 <input type="hidden" name="lat" value="{{ v.lat or '' }}"><input type="hidden" name="lng" value="{{ v.lng or '' }}">
 {% set hint = t("Drag the pin, or tap the map, to put it right.") %}
-<div class="map pin-map" role="region" aria-label="{{ t("Map") }}" data-addresses="{{ address_data }}" data-hint="{{ hint }}" data-missing="{{ t("We couldn't find this address. Tap the map to place the pin.") }}"></div>
+<div class="map pin-map" role="region" aria-label="{{ t("Map") }}" data-addresses="{{ address_data }}" data-hint="{{ hint }}" data-missing="{{ t("We couldn't find this address. Tap the map to place the pin.") }}"
+  data-town="{{ t("This is the middle of the town. Move the pin to the right place.") }}"
+  data-far="{{ t("The pin is far from the address. Please check both.") }}"
+  data-filled="{{ t("Filled in the address from the pin. Check it, and add the number.") }}"></div>
 <p class="hint" role="status">{{ hint }}</p>
 <label>{{ t("Venue type") }}<select name="kind"><option value=""></option>
 {% for k, label in kinds.items() %}<option value="{{ k }}"{% if v.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}

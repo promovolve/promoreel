@@ -1,7 +1,7 @@
 // The venue maps: 国土地理院's tiles, with the pins the page itself carries.
 import L from 'leaflet';
 import css from 'leaflet/dist/leaflet.css?inline'; // a CSS file of its own would clash with the editor's design.css
-import { addressOf, latest, locate, spots } from './pins';
+import { addressOf, locate, placeAt, spots, tidy, type Found } from './pins';
 
 const TILES = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png';
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
@@ -63,52 +63,100 @@ function placeMap(el: HTMLElement): L.Map {
 
 const DATA = '住所データ: <a href="https://github.com/geolonia/japanese-addresses-v2" target="_blank" rel="noopener">Geolonia</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>)、アドレス・ベース・レジストリ（デジタル庁）をもとに作成';
 const JAPAN: L.LatLngBoundsLiteral = [[30, 129], [45.5, 146]];
+// farther than this from where its address was found, a pin and its address disagree
+const FAR_M = { lot: 500, town: 2000, city: 30_000 };
+const DOUBLE_CLICK_MS = 500;
 const lookups = new Map<HTMLFormElement, Promise<void>>(); // each form's lookup still running
 
 /** The venue form's map: the address places the pin, a drag or a tap puts it right. */
 function pinMap(el: HTMLElement): L.Map {
   const form = el.closest('form')!;
   const field = (name: string) => form.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
-  const [lat, lng] = [field('lat'), field('lng')];
+  const [lat, lng, city, street] = [field('lat'), field('lng'), field('city'), field('street')];
+  const pref = form.querySelector<HTMLSelectElement>('[name=prefecture]')!;
   const status = el.nextElementSibling as HTMLElement;
   const map = baseMap(el);
   map.attributionControl.addAttribution(DATA);
   const marker = L.marker([0, 0], pin(el.getAttribute('aria-label')!, { draggable: true, autoPan: true }));
 
-  const look = latest(async (address: string) => {
-    if (!address) return null;
-    return locate(address, async a => {
-      const { config, normalize } = await import('@geolonia/normalize-japanese-addresses');
-      config.japaneseAddressesApi = new URL(el.dataset.addresses!, location.origin).href; // it needs a full one
-      return normalize(a);
-    });
+  const files = new URL(el.dataset.addresses!, location.origin).href; // the library needs a full one
+  const look = (address: string) => locate(address, async a => {
+    const { config, normalize } = await import('@geolonia/normalize-japanese-addresses');
+    config.japaneseAddressesApi = files;
+    return normalize(a);
   });
+  const say = (key: 'hint' | 'town' | 'missing' | 'far' | 'filled') => { status.textContent = el.dataset[key]!; };
   const put = (y: number, x: number) => {
     lat.value = y.toFixed(6);
     lng.value = x.toFixed(6);
     marker.setLatLng([y, x]).addTo(map);
-    status.textContent = el.dataset.hint!;
   };
-  const byHand = (at: L.LatLng) => {
-    void look(''); // a lookup still running is too late
-    put(at.lat, at.lng);
-  };
-  const byAddress = async () => {
-    lat.value = lng.value = ''; // never an old pin with a new address
+  const clear = () => {
+    lat.value = lng.value = '';
     marker.remove();
-    const address = addressOf(form);
-    const found = await look(address);
-    if (found === undefined) return;
-    if (found?.exact) put(found.lat, found.lng);
-    else status.textContent = address ? el.dataset.missing! : el.dataset.hint!;
-    if (found) map.setView([found.lat, found.lng], found.exact ? 16 : 13);
   };
-  const lookUp = () => {
-    const running = byAddress().finally(() => {
+  const isFar = (found: Found) => map.distance(marker.getLatLng(), [found.lat, found.lng]) > FAR_M[found.kind];
+
+  let turn = 0; // the last thing asked for wins
+  const run = (work: (stale: () => boolean) => Promise<void>) => {
+    const mine = ++turn;
+    const running = work(() => mine !== turn).finally(() => {
       if (lookups.get(form) === running) lookups.delete(form);
     });
     lookups.set(form, running);
   };
+
+  let own = false; // the pin was placed by hand where the address gave no exact spot: it outlives a fuller address
+  let filled = ''; // the address a pin filled in, until someone changes it
+  let chose = false; // so did its prefecture
+  const typed = () => [city.value.trim(), street.value.trim()].filter(Boolean).join(' ');
+  const free = () => !typed() || typed() === filled;
+
+  const byHand = (at: L.LatLng) => {
+    put(at.lat, at.lng);
+    say('hint');
+    run(async stale => {
+      await new Promise(r => setTimeout(r, DOUBLE_CLICK_MS));
+      if (stale()) return;
+      if (free()) {
+        own = true;
+        const place = await placeAt(at.lat, at.lng, files);
+        if (stale() || !free() || held.has(form)) return; // held: Save would go before anyone read it
+        const there = [...pref.options].findIndex(o => o.text.trim() === place?.prefecture);
+        const fits = there > 0 && (!pref.value || chose || pref.selectedIndex === there);
+        if (fits || chose) {
+          chose ||= !pref.value;
+          pref.selectedIndex = fits ? there : 0;
+        }
+        city.value = fits ? place!.city : '';
+        street.value = fits ? place!.town : '';
+        filled = typed();
+        if (fits) say('filled');
+        return;
+      }
+      const address = addressOf(form);
+      const found = address ? await look(address) : null;
+      if (stale()) return;
+      own = found?.kind !== 'lot';
+      if (found && isFar(found)) say('far');
+    });
+  };
+
+  const lookUp = () => run(async stale => {
+    const address = addressOf(form);
+    if (!own) clear(); // never an old pin with a new address
+    const found = address ? await look(address) : null;
+    if (stale()) return;
+    if (own && !(found && isFar(found))) return say('hint');
+    own = false;
+    clear();
+    if (found && found.kind !== 'city') {
+      put(found.lat, found.lng);
+      say(found.kind === 'town' ? 'town' : 'hint');
+    } else say(address ? 'missing' : 'hint');
+    if (found) map.setView([found.lat, found.lng], found.kind === 'city' ? 13 : 16);
+    else if (address) map.fitBounds(JAPAN); // not where the last address was
+  });
 
   if (lat.value && lng.value) {
     put(Number(lat.value), Number(lng.value));
@@ -119,15 +167,22 @@ function pinMap(el: HTMLElement): L.Map {
   }
   marker.on('dragend', () => byHand(marker.getLatLng()));
   // a double click is a zoom, after two clicks: the pin goes back to where the first one found it
-  let before = ['', ''];
+  // (told by time: on an iPad each tap counts as a first click)
+  const now = () => ({ lat: lat.value, lng: lng.value, own, says: status.textContent });
+  let [before, last] = [now(), -Infinity];
   map.on('click', e => {
-    if (e.originalEvent.detail < 2) before = [lat.value, lng.value];
+    const at = performance.now();
+    if (at - last > DOUBLE_CLICK_MS) before = now();
+    last = at;
     byHand(e.latlng);
   });
   map.on('dblclick', () => {
-    if (before[0]) return put(Number(before[0]), Number(before[1]));
-    lat.value = lng.value = '';
-    marker.remove();
+    turn++; // nothing the clicks asked for
+    last = -Infinity;
+    own = before.own;
+    if (before.lat) put(Number(before.lat), Number(before.lng));
+    else clear();
+    status.textContent = before.says;
   });
   // Enter finds the address; only the button saves. keyCode 229: Safari's Enter that ends a conversion
   form.addEventListener('keydown', e => {
@@ -138,7 +193,11 @@ function pinMap(el: HTMLElement): L.Map {
     box.focus({ preventScroll: true });
   });
   form.addEventListener('change', e => {
-    if ((e.target as Element).matches('[name=prefecture], [name=city], [name=street]')) lookUp();
+    if (!(e.target as Element).matches('[name=prefecture], [name=city], [name=street]')) return;
+    filled = '';
+    chose = false;
+    tidy(form);
+    lookUp();
   });
   return map;
 }

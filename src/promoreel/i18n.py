@@ -712,6 +712,12 @@ JA: dict[str, str] = {
         "ピンを動かすか、地図をタップして位置を合わせてください。",
     "We couldn't find this address. Tap the map to place the pin.":
         "住所が見つかりません。地図をタップしてピンを置いてください。",
+    "This is the middle of the town. Move the pin to the right place.":
+        "町の中心を表示しています。ピンを正しい位置に動かしてください。",
+    "The pin is far from the address. Please check both.":
+        "ピンが住所から離れています。両方を確認してください。",
+    "Filled in the address from the pin. Check it, and add the number.":
+        "ピンの位置から住所を入力しました。確認して、番地を追加してください。",
     "Put the pin in Japan.": "ピンは日本国内に置いてください。",
     "Venue type": "種類",
     "Venue types": "設置場所の種類",
