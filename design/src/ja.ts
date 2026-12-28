@@ -263,6 +263,7 @@ export const JA: Record<string, string> = {
   'Pop': 'ポップ',
   'Rise': '浮き上がり',
   'Stamp': 'スタンプ',
+  'One letter at a time': '一文字ずつ',
   'Top left': '左上',
   'Top right': '右上',
   'Bottom left': '左下',
