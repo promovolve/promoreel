@@ -141,6 +141,9 @@ def _no_viewer_paths(record: logging.LogRecord) -> bool:
     return not (path.startswith(VIEWER_PATHS) or any(p in path for p in ONE_USE_PATHS))
 
 
+# Japan's addresses, as files the venue form looks one up in (design/src/map); free, may stop
+GEOLONIA = "https://japanese-addresses-v2.geoloniamaps.com/api/ja"
+
 PREFLIGHT = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -160,6 +163,7 @@ def create_app(
     scan_origin: str | None = None,  # where phones reach /q/, when not media.base_url
     weather_fetch: weather.Fetch | None = None,  # tests: JMA's forecast JSON for an office
     news_fetch: news.Fetch | None = None,  # tests: a feed's body for an address
+    address_data: str = GEOLONIA,  # or our own copy of its files: an address or a path
     setup_token: str | None = None,  # /setup asks for it; None: a new one, logged at start
 ) -> FastAPI:
     # one filter, however many apps
@@ -216,6 +220,7 @@ def create_app(
         openapi_url=None,
     )
     app.state.now = now
+    app.state.address_data = address_data
     app.state.media = media  # pages show posters from it (render's media_url)
     app.state.setup_token = setup_token or secrets.token_urlsafe(12)
     app.add_middleware(BodyLimit)
@@ -524,5 +529,6 @@ def from_env() -> FastAPI:
         stripe=stripe_from_env(media.base_url.rstrip("/")),
         actor_settings=runtime.actor_settings(os.environ),
         scan_origin=os.environ.get("PROMOREEL_SCAN_ORIGIN") or None,
+        address_data=os.environ.get("PROMOREEL_ADDRESS_DATA", "").strip() or GEOLONIA,
         setup_token=os.environ.get("PROMOREEL_SETUP_TOKEN", "").strip() or None,
     )

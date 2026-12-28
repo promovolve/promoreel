@@ -220,6 +220,7 @@ def render(request: Request, name: str, status: int = 200, **context: Any) -> HT
         phone_ok=phone_ok(request.url.path),
         media_url=request.app.state.media.url,  # a /media/ path as the URL a browser loads
         site=install.NAME,
+        address_data=request.app.state.address_data,
     )
     return templates.TemplateResponse(
         request, name, context, status_code=status, headers={"Vary": "User-Agent"}

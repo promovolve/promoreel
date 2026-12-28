@@ -9,6 +9,7 @@ export default defineConfig({
   build: {
     outDir: '../src/promoreel/static/design',
     emptyOutDir: true,
+    license: { fileName: 'licenses.md' }, // the bundled libraries' notices, served beside them
     rolldownOptions: {
       preserveEntrySignatures: 'exports-only', // widgets.js is imported for its playEntries
       input: {

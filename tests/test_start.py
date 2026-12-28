@@ -43,6 +43,7 @@ async def test_the_screen_steps_go_in_order(
         page = await start(http, "?kind=screen")
         assert 'action="/settings/venues"' in page and 'hx-post="/settings/venues"' in page
         assert HX in page and '<input type="hidden" name="next" value="/start">' in page
+        assert 'class="map pin-map"' in page and "/static/design/map.js" in page
         chain = page.split('<ol class="chain"')[1].split("</ol>")[0]
         assert all(n in chain for n in NAMES) and "<a" not in chain
         assert '<li aria-current="step">Venue</li>' in chain

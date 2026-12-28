@@ -88,6 +88,7 @@ Then, to see something play:
 | `PROMOREEL_R2_ACCOUNT_ID`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_BUCKET`, `_PUBLIC_URL` | Keep uploads on Cloudflare R2. Set all five or none. |
 | `PROMOREEL_SCAN_ORIGIN` | Where phones open QR links, if not `PROMOREEL_ORIGIN`. |
 | `PROMOREEL_SETUP_TOKEN` | The setup code the first page asks for. Without it each process makes its own and logs it, so set it when running more than one (on Kubernetes, in the Secret `promoreel-setup`). |
+| `PROMOREEL_ADDRESS_DATA` | Where the venue form looks addresses up: your own copy of [Geolonia's address files](https://github.com/geolonia/japanese-addresses-v2) (`…/api/ja`, or a path on this host). Default: Geolonia's public server, which it advises against for commercial use. |
 
 - **Run one uvicorn worker.** Sign-ins and screen connections live in its memory. To run several
   processes, use a Kubernetes cluster: [deploy/k8s](deploy/k8s) is an example for Docker Desktop, and
@@ -146,6 +147,9 @@ PROMOREEL_ORIGIN=https://NAME.local:8141 uv run uvicorn --factory promoreel.app:
 The phone must trust mkcert's root certificate (`rootCA.pem` in the folder `mkcert -CAROOT` prints).
 
 ## Licence
+
+The venue maps load their tiles from 国土地理院 (the Geospatial Information Authority of Japan). The bundled
+browser libraries' licences are served at `/static/design/licenses.md`.
 
 Promoreel is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only; see
 [LICENSE](LICENSE)): anyone may run it, and anyone who offers a modified Promoreel to others over a

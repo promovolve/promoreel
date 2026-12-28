@@ -1,7 +1,7 @@
 // The venue maps: 国土地理院's tiles, with the pins the page itself carries.
 import L from 'leaflet';
 import css from 'leaflet/dist/leaflet.css?inline'; // a CSS file of its own would clash with the editor's design.css
-import { spots } from './pins';
+import { addressOf, latest, locate, spots } from './pins';
 
 const TILES = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png';
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
@@ -52,13 +52,88 @@ function searchMap(el: HTMLElement): L.Map {
   return map;
 }
 
-const drawn = new Map<Element, L.Map | null>(); // null: waiting to be seen
-// a map in a closed panel has no size to draw in: each starts when it first shows
-const seen = new IntersectionObserver(entries => {
-  for (const { isIntersecting, target } of entries) {
-    if (!isIntersecting) continue;
-    seen.unobserve(target);
-    drawn.set(target, searchMap(target as HTMLElement));
+const DATA = '住所データ: <a href="https://github.com/geolonia/japanese-addresses-v2" target="_blank" rel="noopener">Geolonia</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>)、アドレス・ベース・レジストリ（デジタル庁）をもとに作成';
+const JAPAN: L.LatLngBoundsLiteral = [[30, 129], [45.5, 146]];
+const lookups = new Map<HTMLFormElement, Promise<void>>(); // each form's lookup still running
+
+/** The venue form's map: the address places the pin, a drag or a tap puts it right. */
+function pinMap(el: HTMLElement): L.Map {
+  const form = el.closest('form')!;
+  const field = (name: string) => form.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+  const [lat, lng] = [field('lat'), field('lng')];
+  const status = el.nextElementSibling as HTMLElement;
+  const map = baseMap(el);
+  map.attributionControl.addAttribution(DATA);
+  const marker = L.marker([0, 0], pin(el.getAttribute('aria-label')!, { draggable: true, autoPan: true }));
+
+  const look = latest(async (address: string) => {
+    if (!address) return null;
+    return locate(address, async a => {
+      const { config, normalize } = await import('@geolonia/normalize-japanese-addresses');
+      config.japaneseAddressesApi = new URL(el.dataset.addresses!, location.origin).href; // it needs a full one
+      return normalize(a);
+    });
+  });
+  const put = (y: number, x: number) => {
+    lat.value = y.toFixed(6);
+    lng.value = x.toFixed(6);
+    marker.setLatLng([y, x]).addTo(map);
+    status.textContent = el.dataset.hint!;
+  };
+  const byHand = (at: L.LatLng) => {
+    void look(''); // a lookup still running is too late
+    put(at.lat, at.lng);
+  };
+  const byAddress = async () => {
+    lat.value = lng.value = ''; // never an old pin with a new address
+    marker.remove();
+    const address = addressOf(form);
+    const found = await look(address);
+    if (found === undefined) return;
+    if (found?.exact) put(found.lat, found.lng);
+    else status.textContent = address ? el.dataset.missing! : el.dataset.hint!;
+    if (found) map.setView([found.lat, found.lng], found.exact ? 16 : 13);
+  };
+  const lookUp = () => {
+    const running = byAddress().finally(() => {
+      if (lookups.get(form) === running) lookups.delete(form);
+    });
+    lookups.set(form, running);
+  };
+
+  if (lat.value && lng.value) {
+    put(Number(lat.value), Number(lng.value));
+    map.setView(marker.getLatLng(), 16);
+  } else {
+    map.fitBounds(JAPAN);
+    if (addressOf(form)) lookUp();
+  }
+  marker.on('dragend', () => byHand(marker.getLatLng()));
+  map.on('click', e => byHand(e.latlng));
+  form.addEventListener('change', e => {
+    if ((e.target as Element).matches('[name=prefecture], [name=city], [name=street]')) lookUp();
+  });
+  return map;
+}
+
+// Save pressed while a lookup runs: it waits for the pin, then goes. Heard before htmx hears it.
+document.addEventListener('submit', async e => {
+  const form = e.target as HTMLFormElement;
+  if (!lookups.has(form)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const button = (e as SubmitEvent).submitter;
+  await lookups.get(form);
+  form.requestSubmit(button);
+}, true);
+
+const drawn = new Map<Element, L.Map | null>(); // null: waiting for a size
+// a map in a closed panel has no size to draw in: each starts when it first has one
+const sized = new ResizeObserver(entries => {
+  for (const { contentRect, target } of entries) {
+    if (!contentRect.width) continue;
+    sized.unobserve(target);
+    drawn.set(target, (target.matches('.pin-map') ? pinMap : searchMap)(target as HTMLElement));
   }
 });
 
@@ -66,14 +141,14 @@ const seen = new IntersectionObserver(entries => {
 export function start(root: ParentNode): void {
   for (const [el, map] of drawn) {
     if (el.isConnected) continue;
-    seen.unobserve(el);
+    sized.unobserve(el);
     map?.remove();
     drawn.delete(el);
   }
   for (const el of root.querySelectorAll('.map')) {
     if (drawn.has(el)) continue;
     drawn.set(el, null);
-    seen.observe(el);
+    sized.observe(el);
   }
 }
 

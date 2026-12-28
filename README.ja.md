@@ -68,6 +68,7 @@ Chrome で <http://localhost:8140> を開きます。最初のページで、セ
 | `PROMOREEL_R2_ACCOUNT_ID`、`_ACCESS_KEY_ID`、`_SECRET_ACCESS_KEY`、`_BUCKET`、`_PUBLIC_URL` | アップロードを Cloudflare R2 に保存します。五つすべてを設定するか、一つも設定しないかのどちらかです。 |
 | `PROMOREEL_SCAN_ORIGIN` | スマートフォンがQRコードのリンクを開くアドレス。`PROMOREEL_ORIGIN` と違う場合に設定します。 |
 | `PROMOREEL_SETUP_TOKEN` | 最初のページで入力するセットアップコード。設定しないとプロセスごとに別のコードを作ってログに出すため、複数のプロセスを動かすときは設定してください（Kubernetes では Secret `promoreel-setup` に入れます）。 |
+| `PROMOREEL_ADDRESS_DATA` | 設置場所のフォームが住所を調べる先。[Geolonia 住所データ](https://github.com/geolonia/japanese-addresses-v2)のファイルを自分で配信する場合に、そのアドレス（`…/api/ja`、またはこのホストのパス）を設定します。設定しないと Geolonia の公開サーバーを使いますが、商用では自前の配信が推奨されています。 |
 
 - **uvicorn のワーカーは一つにします。** サインインとスクリーンの接続をメモリーに持つためです。複数のプロセスを動かすには Kubernetes クラスターを使います。[deploy/k8s](deploy/k8s) は Docker Desktop 用の例で、[docs/k8s-trial.md](docs/k8s-trial.md)（英語）で説明しています。Pod どうしは相互 TLS で通信するため、最初のデプロイの前に `dev/cluster-tls.sh CONTEXT NAMESPACE` を一度実行します。
 - **データベースには、そのデータベースを所有するロールで接続します。** スーパーユーザーは使いません。
@@ -116,5 +117,7 @@ PROMOREEL_ORIGIN=https://NAME.local:8141 uv run uvicorn --factory promoreel.app:
 スマートフォンで mkcert のルート証明書（`mkcert -CAROOT` で表示されるフォルダーの `rootCA.pem`）を信頼する設定が必要です。
 
 ## ライセンス
+
+設置場所の地図は、国土地理院の地理院タイルを読み込みます。同梱しているブラウザ用ライブラリのライセンスは `/static/design/licenses.md` にあります。
 
 Promoreel のライセンスは GNU Affero General Public License v3.0 のみ（AGPL-3.0-only、[LICENSE](LICENSE)）です。だれでも動かせますが、変更した Promoreel をネットワーク越しにほかの人へ提供する場合は、そのソースコードを利用者に提供しなければなりません。広告を作って再生する Cuelay は Apache-2.0 です。「Promoreel」という名前はライセンスの対象外で、フォークには別の名前を付けてください。この節は参考訳で、正式な条件は LICENSE の英文です。

@@ -1,4 +1,4 @@
-{#- A venue's fields and Save, to add one or change it. `next`: where a save goes on to; `hx`: htmx draws the page part it names again. Needs `with context` (prefectures, kinds; photo.js on the page). -#}
+{#- A venue's fields and Save, to add one or change it. `next`: where a save goes on to; `hx`: htmx draws the page part it names again. Needs `with context` (prefectures, kinds; photo.js and map.js on the page). -#}
 {% macro venue_form(action, v, photo, next="", hx="") %}
 <form method="post" action="{{ action }}" class="venue"{% if hx %} hx-post="{{ action }}" {{ hx|safe }}{% endif %}>
 {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
@@ -11,6 +11,9 @@
 <label>{{ t("Street and building") }}<input name="street" value="{{ v.street }}"></label>
 </div>
 <input type="hidden" name="lat" value="{{ v.lat or '' }}"><input type="hidden" name="lng" value="{{ v.lng or '' }}">
+{% set hint = t("Drag the pin, or tap the map, to put it right.") %}
+<div class="map pin-map" role="region" aria-label="{{ t("Map") }}" data-addresses="{{ address_data }}" data-hint="{{ hint }}" data-missing="{{ t("We couldn't find this address. Tap the map to place the pin.") }}"></div>
+<p class="hint" role="status">{{ hint }}</p>
 <label>{{ t("Venue type") }}<select name="kind"><option value=""></option>
 {% for k, label in kinds.items() %}<option value="{{ k }}"{% if v.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select></label>

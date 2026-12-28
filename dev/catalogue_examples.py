@@ -188,6 +188,7 @@ EXAMPLES = [
             "prefectures": ["Tokyo", "Kanagawa"],
             "kinds": {"retail": "Retail"},
             "hx": 'hx-target="#start"',
+            "address_data": "/addresses/ja",
         },
     ),
     Example("strip", "week", _WD + "{{ c.strip(o, wd) }}", {"o": _offer(7, [2])}),

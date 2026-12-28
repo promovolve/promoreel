@@ -708,6 +708,10 @@ JA: dict[str, str] = {
     "Map": "地図",
     "1 venue is not on the map.": "1か所は地図に表示されていません。",
     "{n} venues are not on the map.": "{n}か所は地図に表示されていません。",
+    "Drag the pin, or tap the map, to put it right.":
+        "ピンを動かすか、地図をタップして位置を合わせてください。",
+    "We couldn't find this address. Tap the map to place the pin.":
+        "住所が見つかりません。地図をタップしてピンを置いてください。",
     "Put the pin in Japan.": "ピンは日本国内に置いてください。",
     "Venue type": "種類",
     "Venue types": "設置場所の種類",

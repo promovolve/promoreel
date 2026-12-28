@@ -503,6 +503,7 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 @media (prefers-color-scheme: dark) { .pin:focus-visible { outline-color: var(--bg); } }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { color: var(--fg); background: var(--bg); border-radius: var(--radius); box-shadow: var(--float); }
 .leaflet-bar a, .map .leaflet-control-attribution, .map .leaflet-control-attribution a { color: var(--fg); background: var(--bg); }
+.map .leaflet-control-attribution { font-size: .8em; }
 .leaflet-popup-content { margin: .75rem; font: inherit; }
 .leaflet-popup-content a + a { margin-top: .75rem; }
 .leaflet-popup-content .venue-photo { max-height: 7rem; }

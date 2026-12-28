@@ -1,12 +1,15 @@
 import hashlib
 import re
 from datetime import date
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
+import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from promoreel import bookings, dayparts, venues
+from promoreel.app import GEOLONIA, from_env
 from helpers import as_screen, pair_screen, plays_on
 from test_account_routes import login
 from test_assets import PNG
@@ -104,6 +107,29 @@ async def test_a_refused_save_keeps_the_pin(
     r = await ui_at.post("/settings/venues", data={**FORM, **PIN, "name": ""})
     assert r.status_code == 400
     assert 'name="lat" value="35.8713"' in r.text and 'name="lng" value="139.9262"' in r.text
+
+
+async def test_the_venue_form_has_a_map(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    await market(pool)
+    await login(pool, ui_at, await _user(pool, "r@example.com"))
+    page = (await ui_at.get("/settings/venues")).text
+    assert 'class="map pin-map"' in page and "/static/design/map.js" in page
+    assert 'data-addresses="https://japanese-addresses-v2.geoloniamaps.com/api/ja"' in page
+
+
+def test_the_address_files_can_be_our_own(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PROMOREEL_MEDIA_DIR", str(tmp_path))
+    monkeypatch.setenv("PROMOREEL_ORIGIN", "http://localhost:8140")
+    monkeypatch.setenv("PROMOREEL_DATABASE_URL", "postgresql://nowhere/x")
+    for name in ("PROMOREEL_STRIPE_SECRET_KEY", "PROMOREEL_CLUSTER"):
+        monkeypatch.delenv(name, raising=False)
+    for value, used in (("/addresses/ja", "/addresses/ja"), ("", GEOLONIA)):
+        monkeypatch.setenv("PROMOREEL_ADDRESS_DATA", value)
+        assert from_env().state.address_data == used
 
 
 async def test_an_advertiser_cannot_open_venue_settings(
