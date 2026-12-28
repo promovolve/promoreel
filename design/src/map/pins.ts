@@ -16,9 +16,10 @@ export function spots(root: ParentNode): Spot[] {
   return [...at.values()];
 }
 
-type Normalizer = (address: string) => Promise<NormalizeResult>;
-/** Where an address is, and how closely: its own lot, or the middle of its town or city. */
-export type Found = { lat: number; lng: number; kind: 'lot' | 'town' | 'city' };
+export type Normalizer = (address: string) => Promise<NormalizeResult>;
+export type At = { lat: number; lng: number };
+/** Where an address is, and how closely: its own lot, or the middle of its town or city, by `name`. */
+export type Found = At & { kind: 'lot' | 'town' | 'city'; name: string };
 const LOOKUP_MS = 5000;
 
 const box = (form: HTMLFormElement, name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)!;
@@ -33,7 +34,7 @@ export function addressOf(form: HTMLFormElement): string {
   return pref && city ? pref + city + street : '';
 }
 
-const POSTCODE = /^〒?\s*[\d０-９]{3}[-‐−―ー－][\d０-９]{4}\s*/;
+export const POSTCODE = /^〒?\s*[\d０-９]{3}[-‐−―ー－][\d０-９]{4}\s*/;
 
 /** Takes a postcode, and a prefecture or city already in its own box, off the front of the boxes after it. */
 export function tidy(form: HTMLFormElement): void {
@@ -65,10 +66,15 @@ async function within<T>(work: Promise<T>): Promise<T | null> {
 
 /** `address` on the map; null when it isn't found, the lookup fails or it takes too long. */
 export async function locate(address: string, normalize: Normalizer): Promise<Found | null> {
-  const point = (await within(normalize(address)))?.point;
+  const found = await within(normalize(address));
+  const point = found?.point;
   if (!point || point.level < 2) return null; // 1: the prefecture's capital
-  return { lat: point.lat, lng: point.lng, kind: point.level > 3 ? 'lot' : point.level > 2 ? 'town' : 'city' };
+  const kind = point.level > 3 ? 'lot' : point.level > 2 ? 'town' : 'city';
+  return { lat: point.lat, lng: point.lng, kind, name: (found.city ?? '') + (found.town ?? '') };
 }
+
+/** Metres between two spots, straight: a flat Earth is close enough for a city. */
+export const metres = (a: At, b: At) => Math.hypot((b.lat - a.lat) * 111_000, (b.lng - a.lng) * 111_000 * Math.cos(a.lat * Math.PI / 180));
 
 type Point = [lng: number, lat: number];
 type City = { county?: string; city: string; ward?: string; point: Point };
@@ -80,7 +86,7 @@ const TOWN_M = 5000; // no use asking for the lots of a town farther off: a pin 
 /** The town at a spot, by its nearest known lot in the address files; null when none is near. The files'
  *  server learns the cities and towns around it, never the spot. Right for about 19 towns in 20. */
 export function placeAt(lat: number, lng: number, base: string): Promise<Place | null> {
-  const off = ([x, y]: Point) => Math.hypot((y - lat) * 111_000, (x - lng) * 111_000 * Math.cos(lat * Math.PI / 180));
+  const off = ([x, y]: Point) => metres({ lat, lng }, { lat: y, lng: x });
   const nearest = <T extends { point?: Point }>(all: T[], n: number) =>
     all.filter(t => t.point).sort((a, b) => off(a.point!) - off(b.point!)).slice(0, n);
   const get = async (path: string, init?: RequestInit) => {

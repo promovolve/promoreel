@@ -19,12 +19,12 @@ test('an address needs its prefecture and city', () => {
   expect(addressOf(form)).toBe('');
 });
 
-const at = (level: number) => async () => ({ point: { lat: 35.8, lng: 139.9, level } }) as NormalizeResult;
+const at = (level: number) => async () => ({ city: '流山市', town: '加一丁目', point: { lat: 35.8, lng: 139.9, level } }) as NormalizeResult;
 
 test('a lot, a town and a city are told apart', async () => {
-  expect(await locate('a', at(8))).toEqual({ lat: 35.8, lng: 139.9, kind: 'lot' });
-  expect(await locate('a', at(3))).toEqual({ lat: 35.8, lng: 139.9, kind: 'town' });
-  expect(await locate('a', at(2))).toEqual({ lat: 35.8, lng: 139.9, kind: 'city' });
+  expect(await locate('a', at(8))).toEqual({ lat: 35.8, lng: 139.9, kind: 'lot', name: '流山市加一丁目' });
+  expect(await locate('a', at(3))).toEqual({ lat: 35.8, lng: 139.9, kind: 'town', name: '流山市加一丁目' });
+  expect(await locate('a', at(2))).toEqual({ lat: 35.8, lng: 139.9, kind: 'city', name: '流山市加一丁目' });
   expect(await locate('a', at(1))).toBeNull();
 });
 
