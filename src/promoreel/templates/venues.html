@@ -7,19 +7,12 @@
     {%- else %}{{ t("Not sold by the month") }}{% endif %}</span>{% endmacro %}
 {% block main %}
 <h1>{{ t("Find a slot") }}</h1>
-<div id="find">
 <form method="get" action="/venues" class="bar" hx-get="/venues" hx-target="#find" hx-select="#find" hx-swap="outerHTML" hx-push-url="true">
+  {# no name, so the place is never sent: design/src/map finds it and orders the results #}
+  <label>{{ t("Address or station") }}<input id="near" list="places" autocomplete="off"></label><datalist id="places"></datalist>
   <label>{{ t("Month") }}<select name="month">
     {% for m in months %}<option value="{{ m.strftime("%Y-%m") }}"{% if f.month == m %} selected{% endif %}>{{ t("{m}/{y}").format(m=m.month, y=m.year) }}</option>{% endfor %}
   </select></label>
-  <label>{{ t("Prefecture") }}<select name="prefecture"><option value="">{{ t("Any") }}</option>
-    {% for p in areas %}<option value="{{ p }}"{% if f.prefecture == p %} selected{% endif %}>{{ prefectures[p - 1] }}</option>{% endfor %}
-  </select></label>
-  {% if f.prefecture %}
-  <label>{{ t("City") }}<select name="city"><option value="">{{ t("Any") }}</option>
-    {% for c in areas.get(f.prefecture, []) %}<option value="{{ c }}"{% if f.city == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
-  </select></label>
-  {% endif %}
   <label>{{ t("Venue type") }}<select name="kind"><option value="">{{ t("Any") }}</option>
     {% for k, label in kinds.items() %}<option value="{{ k }}"{% if f.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
   </select></label>
@@ -29,6 +22,9 @@
   </select></label>
   <button id="search">{{ t("Search") }}</button>
 </form>
+<p id="near-says" role="status" data-addresses="{{ address_data }}" data-far="{{ t("About {d}") }}" data-near="{{ t("Nearest to {place} first") }}" data-lot="{{ t("Nearest to the address you entered first") }}"
+  data-centre="{{ t("Nearest to the centre of {place} first") }}" data-missing="{{ t("Nothing found. Enter a station, or an address starting with its city.") }}"></p>
+<div id="find">
 {% if cards %}
 {% set listed = cards|selectattr("venue")|map(attribute="venue")|list %}{% set unpinned = listed|selectattr("lat", "none")|list|length %}
 {% if unpinned < listed|length %}
@@ -38,7 +34,7 @@
 <ul class="cards">
   {% for c in cards %}
   {% if c.venue %}{% set s = c.venue %}
-  <li class="card"{% if s.lat %} data-lat="{{ s.lat }}" data-lng="{{ s.lng }}"{% endif %}><a href="/book?venue={{ s.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
+  <li class="card" data-group="{{ c.group }}"{% if s.lat %} data-lat="{{ s.lat }}" data-lng="{{ s.lng }}"{% endif %}><a href="/book?venue={{ s.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
     {% if s.photo %}<img src="{{ media_url(s.photo) }}" alt="" class="venue-photo">{% endif %}
     <b>{{ s.name }}</b>
     <span>{{ c.owner }}{% if s.kind %} · {{ kinds[s.kind] }}{% endif %}</span>
@@ -46,7 +42,7 @@
     {{ sells(c) }}
   </a></li>
   {% else %}
-  <li class="card"><a href="/book?slot={{ c.slot.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
+  <li class="card" data-group="{{ c.group }}"><a href="/book?slot={{ c.slot.id }}{% if c.opens %}&amp;by=month&amp;from={{ c.opens }}{% endif %}">
     <b>{{ c.owner }}</b>
     <span>{{ c.slot.name }}</span>
     <span class="quiet">{{ t("Screen") if c.slot.placement == "screen" else t("Web page") }}{% if c.sites %} {{ c.sites|map("host")|join(" · ") }}{% endif %}</span>

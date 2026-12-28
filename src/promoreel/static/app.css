@@ -255,6 +255,7 @@ legend { font-weight: 700; padding: 0; }
 .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: 1.5rem 0; padding: 1rem 0; border-block: 1px solid var(--line); }
 .bar label { flex: 0 1 10rem; margin: .5rem 0; }
 .panel .check { display: flex; align-items: center; gap: .5rem; }
+.bar label:first-child { flex-basis: 16rem; }  /* the place */
 .bar button { margin: .5rem 0; }
 .hint { font-size: .8em; opacity: .8; margin: 0; }
 /* component: table — every results table; it never scrolls sideways: a long word wraps */
@@ -494,8 +495,10 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 .map { height: 26rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: var(--radius); isolation: isolate; font: inherit; }
 .place-map { width: 100%; max-width: 40rem; height: 15rem; margin: 0; }  /* the booking table stays in sight */
 .pin path { fill: var(--fg); stroke: var(--bg); stroke-width: 2px; stroke-linejoin: round; }
-.pin circle { fill: var(--bg); }
-@media (prefers-color-scheme: dark) { .pin path { fill: var(--bg); stroke: var(--fg); } .pin circle { fill: var(--fg); } }  /* the tiles stay light, so the pins stay dark */
+.pin circle, .here .ring { fill: var(--bg); }
+.here .ring { stroke: var(--fg); stroke-width: 3px; }  /* the place searched from */
+.here .dot { fill: var(--fg); }
+@media (prefers-color-scheme: dark) { .pin path { fill: var(--bg); stroke: var(--fg); } .pin circle, .here .ring { fill: var(--fg); } .here .ring { stroke: var(--bg); } .here .dot { fill: var(--bg); } }  /* the tiles stay light, so the pins stay dark */
 .pin::after { content: ""; position: absolute; inset: -.5rem; }  /* room for a finger */
 .pin:focus-visible { outline: 2px solid var(--fg); outline-offset: 6px; }
 @media (prefers-color-scheme: dark) { .pin:focus-visible { outline-color: var(--bg); } }
@@ -506,7 +509,7 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 /* a pin's venue: a small photo beside the words, two lines each at most, so the booking link shows without scrolling */
 .card .leaflet-popup-content a { height: auto; padding: 0; border: 0; }
 .card .leaflet-popup-content a + a { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
-.card .leaflet-popup-content a:has(img) { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; column-gap: .75rem; }
+.card .leaflet-popup-content a:has(img) { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; column-gap: .75rem; }
 .card .leaflet-popup-content a > :not(img) { grid-column: 2; }
 .card .leaflet-popup-content .venue-photo { grid-row: 1 / -1; margin: 0; aspect-ratio: 1; }
 .leaflet-popup-content :is(b, span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

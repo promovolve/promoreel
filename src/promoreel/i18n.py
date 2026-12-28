@@ -738,6 +738,13 @@ JA: dict[str, str] = {
     "From {price}": "{price}から",
     "Full · free from {m}/{y}": "満枠 · {m}月から空きあり",
     "Not sold by the month": "月単位の販売なし",
+    "Address or station": "住所または駅",
+    "About {d}": "約{d}",
+    "Nearest to {place} first": "{place}から近い順",
+    "Nearest to the address you entered first": "入力した住所から近い順",
+    "Nearest to the centre of {place} first": "{place}の中心から近い順",
+    "Nothing found. Enter a station, or an address starting with its city.":
+        "見つかりませんでした。駅名か、市区町村からの住所を入力してください。",
     "Nothing matches. Clear a filter to see more.":
         "該当するものはありません。条件を外してください。",
     "Hours": "時間",

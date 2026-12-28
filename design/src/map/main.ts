@@ -1,7 +1,8 @@
 // The venue maps: 国土地理院's tiles, with the pins the page itself carries.
 import L from 'leaflet';
 import css from 'leaflet/dist/leaflet.css?inline'; // a CSS file of its own would clash with the editor's design.css
-import { addressOf, locate, placeAt, spots, tidy, type Found } from './pins';
+import { far, findNear, stationName, suggest, type Near, type Station } from './near';
+import { addressOf, locate, metres, placeAt, spots, tidy, type Found } from './pins';
 
 const TILES = 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png';
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
@@ -39,18 +40,35 @@ function searchMap(el: HTMLElement): L.Map {
   const found = spots(document);
   map.fitBounds(L.latLngBounds(found.map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
   for (const s of found) {
-    const body = document.createElement('div');
-    for (const card of s.cards) { // the cards' own nodes, never strings: names are the owners' words
-      const link = card.querySelector('a')!.cloneNode(true) as HTMLElement;
-      link.append(Object.assign(document.createElement('u'), { textContent: el.dataset.book }));
-      body.append(link);
-    }
+    const body = () => { // when opened: a search writes its distances on the cards
+      const box = document.createElement('div');
+      for (const card of s.cards) { // the cards' own nodes, never strings: names are the owners' words
+        const link = card.querySelector('a')!.cloneNode(true) as HTMLElement;
+        link.append(Object.assign(document.createElement('u'), { textContent: el.dataset.book }));
+        box.append(link);
+      }
+      return box;
+    };
     const names = s.cards.map(c => c.querySelector('b')!.textContent).join(ja ? '、' : ', ');
     L.marker([s.lat, s.lng], pin(names)).addTo(map)
       .bindPopup(body, { className: 'card', minWidth: 290, maxWidth: 290, maxHeight: el.clientHeight - 80 });
   }
+  if (from) mark(map, from);
   if (ja) map.on('popupopen', e => e.popup.getElement()?.querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', '閉じる'));
   return map;
+}
+
+let from: Near | null = null; // the place the results are ordered from
+let here: L.Marker | undefined;
+
+/** The place searched from, in sight with the three venues nearest it. */
+function mark(map: L.Map, at: Near): void {
+  here?.remove();
+  const html = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="4"/></svg>';
+  here = L.marker([at.lat, at.lng], { icon: L.divIcon({ className: 'here', html, iconSize: [24, 24] }), interactive: false, keyboard: false }).addTo(map);
+  const near = spots(document).sort((a, b) => metres(at, a) - metres(at, b)).slice(0, 3);
+  map.fitBounds(L.latLngBounds([at, ...near].map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
+  map.attributionControl.addAttribution(DATA).addAttribution(STATIONS);
 }
 
 /** A venue's own map, on its booking page: its pin and nothing to open. */
@@ -62,11 +80,19 @@ function placeMap(el: HTMLElement): L.Map {
 }
 
 const DATA = '住所データ: <a href="https://github.com/geolonia/japanese-addresses-v2" target="_blank" rel="noopener">Geolonia</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">CC BY 4.0</a>)、アドレス・ベース・レジストリ（デジタル庁）をもとに作成';
+const STATIONS = '駅データ: <a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html" target="_blank" rel="noopener">「国土数値情報（鉄道データ）」（国土交通省）</a>を加工して作成';
 const JAPAN: L.LatLngBoundsLiteral = [[30, 129], [45.5, 146]];
 // farther than this from where its address was found, a pin and its address disagree
 const FAR_M = { lot: 500, town: 2000, city: 30_000 };
 const DOUBLE_CLICK_MS = 500;
 const lookups = new Map<HTMLFormElement, Promise<void>>(); // each form's lookup still running
+
+const filesOf = (el: HTMLElement) => new URL(el.dataset.addresses!, location.origin).href; // the library needs a full one
+const reader = (files: string) => async (address: string) => {
+  const { config, normalize } = await import('@geolonia/normalize-japanese-addresses');
+  config.japaneseAddressesApi = files;
+  return normalize(address);
+};
 
 /** The venue form's map: the address places the pin, a drag or a tap puts it right. */
 function pinMap(el: HTMLElement): L.Map {
@@ -79,12 +105,8 @@ function pinMap(el: HTMLElement): L.Map {
   map.attributionControl.addAttribution(DATA);
   const marker = L.marker([0, 0], pin(el.getAttribute('aria-label')!, { draggable: true, autoPan: true }));
 
-  const files = new URL(el.dataset.addresses!, location.origin).href; // the library needs a full one
-  const look = (address: string) => locate(address, async a => {
-    const { config, normalize } = await import('@geolonia/normalize-japanese-addresses');
-    config.japaneseAddressesApi = files;
-    return normalize(a);
-  });
+  const files = filesOf(el);
+  const look = (address: string) => locate(address, reader(files));
   const say = (key: 'hint' | 'town' | 'missing' | 'far' | 'filled') => { status.textContent = el.dataset[key]!; };
   const put = (y: number, x: number) => {
     lat.value = y.toFixed(6);
@@ -242,6 +264,73 @@ export function start(root: ParentNode): void {
   }
 }
 
+const KEPT = 'near'; // the place typed, for this tab only
+const tab = <T>(work: () => T): T | null => { try { return work(); } catch { return null; } }; // storage may be off
+const json = async (url: string): Promise<unknown> => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+};
+let stations: Promise<Station[]> | undefined;
+const allStations = () => (stations ??= (json('/static/stations.json') as Promise<Station[]>).catch(() => { stations = undefined; return []; }));
+
+let turn = 0; // the last search wins
+let last = ''; // the text `from` was found for: new results ask nothing again
+
+/** Orders the results from the place typed: nearest first, in each of the server's groups. */
+async function near(): Promise<void> {
+  const [box, says] = [document.querySelector<HTMLInputElement>('#near'), document.querySelector<HTMLElement>('#near-says')];
+  if (!box || !says) return;
+  const mine = ++turn;
+  const text = box.value.trim();
+  tab(() => sessionStorage.setItem(KEPT, text));
+  const cards = [...document.querySelectorAll<HTMLElement>('.cards > li')].map(el => (
+    { el, group: Number(el.dataset.group), at: el.dataset.lat ? { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) } : null }));
+  const pinned = cards.flatMap(c => c.at ?? []);
+  if (!from || last !== text) {
+    from = null;
+    says.textContent = '';
+    if (!text) return;
+    const place = await findNear(text, reader(filesOf(says)), await allStations(), pinned);
+    if (mine !== turn) return;
+    [from, last] = [place, text];
+  }
+  says.textContent = !from ? says.dataset.missing! : !pinned.length ? ''
+    : says.dataset[from.kind === 'station' ? 'near' : from.kind === 'lot' ? 'lot' : 'centre']!.replace('{place}', from.name);
+  if (!from) return;
+  const place = from;
+  const off = (c: typeof cards[number]) => (c.at ? metres(place, c.at) : Infinity);
+  cards.sort((a, b) => a.group - b.group || (off(a) === off(b) ? 0 : off(a) - off(b)));
+  for (const c of cards) {
+    c.el.parentElement!.append(c.el);
+    c.el.querySelector('.far')?.remove();
+    if (c.at) c.el.querySelector('b')!.after(Object.assign(document.createElement('span'), { className: 'far', textContent: says.dataset.far!.replace('{d}', far(off(c))) }));
+  }
+  const map = [...drawn].find(([el]) => el.id === 'venue-map' && el.isConnected)?.[1];
+  if (map) mark(map, place);
+}
+
+/** The box keeps its place while the tab is open, and suggests names as they are typed. */
+function nearBox(box: HTMLInputElement): void {
+  box.value ||= tab(() => sessionStorage.getItem(KEPT)) ?? '';
+  let names: string[] = [];
+  box.addEventListener('focus', async () => {
+    const files = filesOf(document.querySelector('#near-says')!);
+    type Cities = { data: { cities: { county?: string; city: string; ward?: string }[] }[] };
+    const [all, { data }] = await Promise.all([allStations(), json(`${files}.json`).catch(() => ({ data: [] })) as Promise<Cities>]);
+    names = [...new Set([...all.map(s => stationName(s[0])), ...data.flatMap(p => p.cities.map(c => (c.county ?? '') + c.city + (c.ward ?? '')))])];
+  }, { once: true });
+  box.addEventListener('input', () => {
+    document.querySelector('#places')!.replaceChildren(...suggest(box.value, names).map(value => Object.assign(document.createElement('option'), { value })));
+  });
+}
+
 document.head.append(Object.assign(document.createElement('style'), { textContent: `@layer leaflet { ${css} }` }));
-start(document);
-document.addEventListener('htmx:after:swap', () => start(document));
+const box = document.querySelector<HTMLInputElement>('#near');
+if (box) nearBox(box);
+const show = () => {
+  void near(); // first: it lets go of the last place before the new map is drawn round it
+  start(document);
+};
+show();
+document.addEventListener('htmx:after:swap', show);

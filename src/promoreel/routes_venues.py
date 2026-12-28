@@ -114,23 +114,14 @@ def router() -> APIRouter:
         while len(months) < 6:
             months.append(ios.last_day("month", months[-1], 1) + timedelta(days=1))
         month = next((m for m in months if f"{m:%Y-%m}" == q.get("month")), months[0])
-        p = q.get("prefecture", "")
-        prefecture = int(p) if p.isdecimal() and 1 <= int(p) <= len(venues.PREFECTURES) else None
         placement = q.get("placement") if q.get("placement") in ("screen", "page") else None
         async with request.app.state.db().connection() as conn:
             kinds = await venues.kind_names(conn, locale_of(request))
             kind = q.get("kind") if q.get("kind") in kinds else None
-            areas = await venues.areas(conn)
-            city = q.get("city", "")  # dropped when not in the prefecture, as after changing it
-            city = city if city in areas.get(prefecture or 0, []) else ""
-            cards = await venues.directory(
-                conn, session.org.id, month, prefecture, city, kind, placement, now
-            )
+            cards = await venues.directory(conn, session.org.id, month, kind, placement, now)
         return render(
-            request, "venues.html", cards=cards, areas=areas, prefectures=venues.PREFECTURES,
-            kinds=kinds, months=months,
-            f={"month": month, "prefecture": prefecture, "city": city, "kind": kind,
-               "placement": placement},
+            request, "venues.html", cards=cards, prefectures=venues.PREFECTURES, kinds=kinds,
+            months=months, f={"month": month, "kind": kind, "placement": placement},
         )  # fmt: skip
 
     return r

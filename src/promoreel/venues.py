@@ -214,10 +214,15 @@ class Card:
     free_from: date | None = None  # when full: the next month with something free, if soon
     opens: date | None = None  # the month its booking table opens at; None: not sold by the month
 
+    @property
+    def group(self) -> int:
+        """Its place in the list: free, not sold by the month, full."""
+        return 0 if self.offer else 2 if self.full else 1
+
 
 async def directory(
-    conn: AsyncConnection, advertiser_id: UUID, month: date, prefecture: int | None, city: str,
-    kind: str | None, placement: str | None, at: datetime | None = None,
+    conn: AsyncConnection, advertiser_id: UUID, month: date, kind: str | None,
+    placement: str | None, at: datetime | None = None,
 ) -> list[Card]:  # fmt: skip
     """What is free that month, then what isn't sold by the month, then what is full. In each,
     venues by area then name, then slots in no venue by owner then name. A filter that is set
@@ -229,14 +234,13 @@ async def directory(
     cur = await conn.execute(
         f"""select distinct {cols}, o.name from venues t join {_LIVE}
             join orgs o on o.id = s.org_id where {BOOKABLE}
-            and (%(p)s::smallint is null or t.prefecture = %(p)s)
-            and (%(c)s = '' or t.city = %(c)s) and (%(k)s::text is null or t.kind::text = %(k)s)
+            and (%(k)s::text is null or t.kind::text = %(k)s)
             and coalesce(%(pl)s, 'screen') = 'screen'
             order by t.prefecture nulls last, t.city, t.name""",
-        {"p": prefecture, "c": city, "k": kind, "pl": placement},
+        {"k": kind, "pl": placement},
     )
     out = [Card(Venue(*r[:-1]), r[-1], None) for r in await cur.fetchall()]
-    if prefecture is None and not city and kind is None:
+    if kind is None:
         cur = await conn.execute(
             f"""select {SLOT_COLS}, o.name from slots s join orgs o on o.id = s.org_id
                 where {BOOKABLE} and not exists (select 1 from screens sc where
@@ -280,28 +284,13 @@ async def directory(
                 else c
                 for c in out
             ]
-    return sorted(out, key=lambda c: 0 if c.offer else 2 if c.full else 1)
+    return sorted(out, key=lambda c: c.group)
 
 
 def _key(card: Card) -> UUID:
     at = card.venue or card.slot
     assert at
     return at.id
-
-
-async def areas(conn: AsyncConnection) -> dict[int, list[str]]:
-    """Each 都道府県 with a listed venue, and its 市区町村, for the directory's filters."""
-    cur = await conn.execute(
-        f"""select distinct t.prefecture, t.city from venues t join {_LIVE}
-            join orgs o on o.id = s.org_id where {BOOKABLE} and t.prefecture is not null
-            order by 1, 2"""
-    )
-    out: dict[int, list[str]] = {}
-    for p, c in await cur.fetchall():
-        out.setdefault(p, [])
-        if c:
-            out[p].append(c)
-    return out
 
 
 async def listed(conn: AsyncConnection, org_id: UUID) -> set[UUID]:

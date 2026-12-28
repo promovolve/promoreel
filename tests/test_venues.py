@@ -91,7 +91,7 @@ async def test_a_slot_at_two_places_is_found_at_both(pool: AsyncConnectionPool) 
         for place in (nagareyama, kashiwa):
             sold = await ios.periods(conn, m.advertiser.id, "month", JAN, AT, venue_id=place)
             assert [next(c for c in row if c).slot.id for row in sold] == [m.slot.id]
-        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, None, AT)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, None, AT)
         assert {c.venue.id for c in cards if c.venue} == {nagareyama, kashiwa}
         assert [p.name for p in (await venues.places(conn, [m.slot.id]))[m.slot.id]] == [
             "柏店", "流山店",
@@ -158,9 +158,7 @@ async def test_the_directory_card_of_a_page_slot_has_its_verified_sites(
     m = await market(pool)
     await plays_on(pool, m.slot.id, "localhost:8799")
     async with pool.connection() as conn:
-        cards = await venues.directory(
-            conn, m.advertiser.id, JAN, None, "", None, "page", AT
-        )
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "page", AT)
         assert {c.slot.id: c.sites for c in cards if c.slot} == {
             m.slot.id: ["example.com"], m.kiosk_slot.id: ["example.com"]}  # fmt: skip
 
@@ -183,7 +181,7 @@ async def _place(conn: AsyncConnection, m: Market, name: str, *prices: int | Non
 
 
 async def _card(conn: AsyncConnection, m: Market, place: UUID) -> venues.Card:
-    cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "screen", AT)
+    cards = await venues.directory(conn, m.advertiser.id, JAN, None, "screen", AT)
     return next(c for c in cards if c.venue and c.venue.id == place)
 
 
@@ -270,7 +268,7 @@ async def test_cards_come_free_then_unsold_then_full(pool: AsyncConnectionPool) 
         await _taken(conn, m, slot)
         await _place(conn, m, "B店", None)
         await _place(conn, m, "C店", 5000)
-        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "screen", AT)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "screen", AT)
         assert [c.venue.name for c in cards if c.venue] == ["C店", "B店", "A店"]
 
 
@@ -278,6 +276,6 @@ async def test_a_page_slot_has_its_price(pool: AsyncConnectionPool) -> None:
     m = await market(pool)
     async with pool.connection() as conn:
         await by_the_month(conn, m.kiosk_slot.id)
-        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "", None, "page", AT)
+        cards = await venues.directory(conn, m.advertiser.id, JAN, None, "page", AT)
         got = {c.slot.id: c.offer and c.offer.quote.amount for c in cards if c.slot}
         assert got == {m.kiosk_slot.id: 5000, m.slot.id: None}

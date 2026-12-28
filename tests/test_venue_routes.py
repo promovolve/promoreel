@@ -398,16 +398,12 @@ async def test_directory_filters(pool: AsyncConnectionPool, ui_at: httpx.AsyncCl
     async def names(**q: str) -> list[str]:
         return [c.split(" ")[0] for c in _cards((await ui_at.get("/venues", params=q)).text)]
 
-    assert await names(prefecture="13") == ["渋谷店"]
-    assert await names(prefecture="27", city="大阪市") == ["梅田店"]
     assert await names(kind=school) == ["梅田店"]
     everyone = ["渋谷店", "梅田店", "Kiosk", "Mart"]
     assert await names(kind="bank") == await names(kind=str(uuid4())) == everyone
     assert await names(placement="page") == ["Kiosk", "Mart"]
     assert await names(placement="screen") == ["渋谷店", "梅田店"]
-    page = (await ui_at.get("/venues")).text
-    select = page.split('name="prefecture"')[1].split("</select>")[0]
-    assert re.findall(r'<option value="(\d+)"', select) == ["13", "27"]
+    assert await names(prefecture="27", city="x") == everyone  # an old link's: no such filters now
 
 
 async def test_a_venue_with_nothing_bookable_is_not_listed(
@@ -429,17 +425,6 @@ async def test_advertiser_nav_book_goes_to_the_directory(
     page = await ui_at.get("/venues")
     assert page.status_code == 200 and 'href="/book"' not in page.text
     assert "All venues" not in page.text and "Find a slot" in page.text
-
-
-async def test_a_city_of_another_prefecture_is_dropped(
-    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
-) -> None:
-    m = await market(pool)
-    await _screen_venue(pool, m, "Register")
-    await _screen_venue(pool, m, "Gate", name="梅田店", prefecture=27, city="大阪市")
-    await login(pool, ui_at, await _user(pool, "b@example.com"))
-    page = (await ui_at.get("/venues", params={"prefecture": "27", "city": "渋谷区"})).text
-    assert [c.split(" ")[0] for c in _cards(page)] == ["梅田店"]
 
 
 async def test_a_failed_edit_keeps_the_new_photo(
@@ -473,16 +458,6 @@ async def test_a_bad_slot_is_404_and_an_unknown_one_says_so(
     assert (await ui_at.get("/book", params={"slot": "x"})).status_code == 404
     r = await ui_at.get("/book", params={"slot": str(uuid4())})
     assert r.status_code == 200 and "Nothing is on sale here." in r.text
-
-
-async def test_city_options_carry_their_value(
-    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
-) -> None:
-    m = await market(pool)
-    await _screen_venue(pool, m, "Register")
-    await login(pool, ui_at, await _user(pool, "b@example.com"))
-    page = (await ui_at.get("/venues", params={"prefecture": "13"})).text
-    assert '<option value="渋谷区"' in page
 
 
 async def test_a_forged_photo_on_an_edit_is_refused(
@@ -598,7 +573,7 @@ async def test_a_result_says_its_price_and_opens_its_month(
     assert link == "&by=month&from=2027-01-01"
     opened = (await ui_at.get(f"/book?venue={s.id}{link}")).text
     assert _cell(opened, JAN)
-    card, link = await _result(ui_at, s, month="2027-03", prefecture="13")
+    card, link = await _result(ui_at, s, month="2027-03")
     assert "¥5,000" in card and link == "&by=month&from=2027-03-01"
     async with pool.connection() as conn:
         dear = await make_slot(conn, m.owner, "Dear")
@@ -627,3 +602,34 @@ async def test_a_full_result_says_so_and_opens_when_free(
         await bookings.book(conn, m.slot.id, await _sha(conn, m), FEB, date(2027, 3, 31))
     card, link = await _result(ui_at, s)
     assert card.endswith("満枠") and link == "&by=month&from=2027-01-01"
+
+
+async def test_the_place_typed_stays_in_the_browser(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    await market(pool)
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    page = (await ui_at.get("/venues")).text
+    box = re.search(r'<input[^>]*id="near"[^>]*>', page)
+    assert box and "name=" not in box[0]  # a form sends only what has a name
+    assert 'name="prefecture"' not in page and 'name="city"' not in page
+    assert page.index("</form>") < page.index('id="find"')  # a search never swaps the box away
+    assert re.search(rf'id="near-says"[^>]*data-addresses="{re.escape(GEOLONIA)}"', page, re.S)
+
+
+async def test_a_result_carries_its_group(
+    pool: AsyncConnectionPool, ui_at: httpx.AsyncClient
+) -> None:
+    m = await market(pool)
+    await _screen_venue(pool, m, "Free", name="A店")
+    await _screen_venue(pool, m, "Taken", name="B店")
+    async with pool.connection() as conn:
+        for name in ("Free", "Taken"):
+            cur = await conn.execute("select id from slots where name = %s", (name,))
+            row = await cur.fetchone()
+            assert row
+            await by_the_month(conn, row[0])
+        await bookings.book(conn, row[0], await _sha(conn, m), JAN, date(2027, 1, 31))
+    await login(pool, ui_at, await _user(pool, "b@example.com"))
+    page = (await ui_at.get("/venues")).text
+    assert re.findall(r'<li class="card" data-group="(\d)"', page) == ["0", "1", "1", "2"]
