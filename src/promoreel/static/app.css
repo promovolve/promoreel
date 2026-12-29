@@ -486,6 +486,7 @@ form.settings button { justify-self: start; margin-top: 1rem; }
 /* venues: the advertiser's directory cards, a venue's head on /book, and its map */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
 .card a:not(.leaflet-popup-close-button) { display: flex; flex-direction: column; gap: .15rem; height: 100%; padding: .75rem 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+#farther { min-height: 2.75rem; }  /* tall enough to tap */
 .card a:hover { border-color: var(--accent); }
 .card .venue-photo { margin: 0 0 .5rem; width: 100%; max-width: none; }
 .venue-photo { display: block; width: 100%; max-width: 20rem; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }

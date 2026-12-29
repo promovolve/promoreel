@@ -34,12 +34,14 @@ export function baseMap(el: HTMLElement): L.Map {
   return map;
 }
 
-/** The search's map: a pin per spot, opening its venues' cards. */
-function searchMap(el: HTMLElement): L.Map {
-  const map = baseMap(el);
-  const found = spots(document);
-  map.fitBounds(L.latLngBounds(found.map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
-  for (const s of found) {
+let pins: L.LayerGroup | undefined;
+
+/** The search's pins: one per spot in sight, opening its venues' cards. */
+function drawPins(map: L.Map): void {
+  const el = map.getContainer();
+  pins?.remove();
+  pins = L.layerGroup().addTo(map);
+  for (const s of spots(document)) {
     const body = () => { // when opened: a search writes its distances on the cards
       const box = document.createElement('div');
       for (const card of s.cards) { // the cards' own nodes, never strings: names are the owners' words
@@ -50,9 +52,15 @@ function searchMap(el: HTMLElement): L.Map {
       return box;
     };
     const names = s.cards.map(c => c.querySelector('b')!.textContent).join(ja ? '、' : ', ');
-    L.marker([s.lat, s.lng], pin(names)).addTo(map)
+    L.marker([s.lat, s.lng], pin(names)).addTo(pins)
       .bindPopup(body, { className: 'card', minWidth: 290, maxWidth: 290, maxHeight: el.clientHeight - 80 });
   }
+}
+
+function searchMap(el: HTMLElement): L.Map {
+  const map = baseMap(el);
+  map.fitBounds(L.latLngBounds(spots(document).map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
+  drawPins(map);
   if (from) mark(map, from);
   if (ja) map.on('popupopen', e => e.popup.getElement()?.querySelector('.leaflet-popup-close-button')?.setAttribute('aria-label', '閉じる'));
   return map;
@@ -61,13 +69,13 @@ function searchMap(el: HTMLElement): L.Map {
 let from: Near | null = null; // the place the results are ordered from
 let here: L.Marker | undefined;
 
-/** The place searched from, in sight with the three venues nearest it. */
+/** The place searched from, in sight with the three venues nearest it, or with all of them. */
 function mark(map: L.Map, at: Near): void {
   here?.remove();
   const html = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="4"/></svg>';
   here = L.marker([at.lat, at.lng], { icon: L.divIcon({ className: 'here', html, iconSize: [24, 24] }), interactive: false, keyboard: false }).addTo(map);
   map.invalidateSize(); // the distances may have brought a scrollbar
-  const near = spots(document).sort((a, b) => metres(at, a) - metres(at, b)).slice(0, 3);
+  const near = spots(document).sort((a, b) => metres(at, a) - metres(at, b)).slice(0, wide(last) ? undefined : 3);
   map.fitBounds(L.latLngBounds([at, ...near].map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
   map.attributionControl.addAttribution(DATA).addAttribution(STATIONS);
 }
@@ -280,6 +288,11 @@ let last = ''; // the text `from` was found for: new results ask nothing again
 
 let boxed: HTMLInputElement | undefined; // a new one when Back brings a new page body
 
+// farther than this from the place typed, a venue waits behind a button; a city is measured from its middle
+const NEARBY_M = { station: 5000, lot: 5000, town: 5000, city: 10_000 };
+const WIDE = 'near-wide'; // the place typed when that button was pressed: it lasts until another is
+const wide = (text?: string) => !!text && tab(() => sessionStorage.getItem(WIDE)) === text;
+
 /** Orders the results from the place typed: nearest first, in each of the server's groups. */
 async function near(): Promise<void> {
   const [box, says] = [document.querySelector<HTMLInputElement>('#near'), document.querySelector<HTMLElement>('#near-says')];
@@ -291,8 +304,17 @@ async function near(): Promise<void> {
   const cards = [...document.querySelectorAll<HTMLElement>('.cards > li')].map(el => (
     { el, group: Number(el.dataset.group), at: el.dataset.lat ? { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) } : null }));
   const pinned = cards.flatMap(c => c.at ?? []);
+  const drawnMap = () => [...drawn].find(([el]) => el.id === 'venue-map' && el.isConnected)?.[1]; // it may be drawn while the place is looked up
+  const hide = (far: typeof cards) => {
+    for (const c of cards) c.el.hidden = far.includes(c);
+    document.querySelector('#farther')?.remove();
+    const map = drawnMap();
+    if (map) drawPins(map);
+  };
   if (!from || last !== text) {
     from = null;
+    if (!wide(text)) tab(() => sessionStorage.removeItem(WIDE));
+    hide([]);
     says.textContent = '';
     if (!text) return;
     const place = await findNear(text, reader(filesOf(says)), await allStations(), pinned);
@@ -310,7 +332,25 @@ async function near(): Promise<void> {
     c.el.querySelector('.far')?.remove();
     if (c.at) c.el.querySelector('b')!.after(Object.assign(document.createElement('span'), { className: 'far', textContent: says.dataset.far!.replace('{d}', far(off(c))) }));
   }
-  const map = [...drawn].find(([el]) => el.id === 'venue-map' && el.isConnected)?.[1];
+  const limit = NEARBY_M[place.kind];
+  const away = cards.filter(c => c.at && off(c) > limit);
+  const none = away.length > 0 && away.length === pinned.length;
+  const fill = (text: string) => text.replace('{d}', `${limit / 1000} km`).replace('{n}', `${away.length}`);
+  if (none) says.textContent = fill(says.dataset.none!) + (ja ? '' : ' ') + says.textContent;
+  const waiting = wide(text) || none ? [] : away;
+  hide(waiting);
+  if (waiting.length) {
+    const more = Object.assign(document.createElement('button'), { id: 'farther', type: 'button', className: 'link', textContent: fill(says.dataset.farther!) });
+    more.addEventListener('click', () => {
+      tab(() => sessionStorage.setItem(WIDE, text));
+      hide([]);
+      const map = drawnMap();
+      if (map) mark(map, place);
+      waiting[0]!.el.querySelector('a')!.focus();
+    });
+    document.querySelector('.cards')!.after(more);
+  }
+  const map = drawnMap();
   if (map) mark(map, place);
 }
 

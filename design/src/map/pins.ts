@@ -3,10 +3,10 @@ import type { NormalizeResult } from '@geolonia/normalize-japanese-addresses';
 
 export type Spot = { lat: number; lng: number; cards: HTMLElement[] };
 
-/** The listed venues that have a pin; those at the same spot share one. */
+/** The venues in sight that have a pin; those at the same spot share one. */
 export function spots(root: ParentNode): Spot[] {
   const at = new Map<string, Spot>();
-  for (const card of root.querySelectorAll<HTMLElement>('li[data-lat]')) {
+  for (const card of root.querySelectorAll<HTMLElement>('li[data-lat]:not([hidden])')) {
     const { lat, lng } = card.dataset;
     const key = `${lat},${lng}`;
     const spot = at.get(key) ?? { lat: Number(lat), lng: Number(lng), cards: [] };

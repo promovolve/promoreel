@@ -743,6 +743,8 @@ JA: dict[str, str] = {
     "Nearest to {place} first": "{place}から近い順",
     "Nearest to the address you entered first": "入力した住所から近い順",
     "Nearest to the centre of {place} first": "{place}の中心から近い順",
+    "Show venues farther than {d} too ({n})": "{d}より遠い設置場所も表示（{n}件）",
+    "No venues within {d}.": "{d}以内に設置場所はありません。",
     "Nothing found. Enter a station, or an address starting with its city.":
         "見つかりませんでした。駅名か、市区町村からの住所を入力してください。",
     "Nothing matches. Clear a filter to see more.":

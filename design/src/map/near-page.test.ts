@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type L from 'leaflet';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 type Give = (r: unknown) => void;
@@ -18,6 +19,9 @@ const box = () => document.querySelector<HTMLInputElement>('#near')!;
 const says = () => document.querySelector('#near-says')!.textContent;
 const names = () => [...document.querySelectorAll('.cards b')].map(b => b.textContent);
 const fars = () => [...document.querySelectorAll('.cards li')].map(c => c.querySelector('.far')?.textContent ?? '');
+const shown = () => [...document.querySelectorAll('.cards li:not([hidden]) b')].map(b => b.textContent);
+const pins = () => [...document.querySelectorAll<HTMLElement>('.pin')].map(p => p.title).sort();
+const farther = () => document.querySelector<HTMLButtonElement>('#farther');
 const settle = (ms = 20) => new Promise(r => setTimeout(r, ms));
 const swap = async (html = LIST) => {
   document.querySelector('#find')!.innerHTML = html;
@@ -30,7 +34,8 @@ const search = async (text: string, answer?: unknown) => {
   if (answer) { asked.at(-1)!.give(answer); await settle(); }
 };
 const body = (html: string) => `<form><input id="near" list="places"><datalist id="places"></datalist></form>
-    <p id="near-says" data-addresses="/a" data-far="約{d}" data-near="{place}から近い順" data-lot="入力した住所から近い順" data-centre="{place}の中心から近い順" data-missing="missing"></p>
+    <p id="near-says" data-addresses="/a" data-far="約{d}" data-near="{place}から近い順" data-lot="入力した住所から近い順" data-centre="{place}の中心から近い順" data-missing="missing"
+      data-farther="{d}より遠い設置場所も表示（{n}件）" data-none="{d}以内に設置場所はありません。"></p>
     <div id="find">${html}</div>`;
 const open = async (html = LIST) => {
   document.body.innerHTML = body(html);
@@ -168,4 +173,56 @@ test('names are suggested while typing', async () => {
   expect(typed('渋谷')).toEqual(['渋谷駅', '渋谷区', '新渋谷駅']);
   expect(typed('横浜')).toEqual(['横浜市西区']);
   expect(typed('')).toEqual([]);
+});
+
+test('venues farther than 5 km from a station or an address wait behind a button, on the map too', async () => {
+  await search('渋谷', NONE);
+  expect(shown()).toEqual(['近い', '印なし', 'ページ', '月なし', '満枠']);
+  expect(pins()).toEqual(['月なし', '満枠', '近い'].sort());
+  expect(farther()!.textContent).toBe('5 kmより遠い設置場所も表示（1件）');
+  await swap(); // another month, before the button is pressed
+  expect(pins()).toEqual(['月なし', '満枠', '近い'].sort());
+  const fit = vi.spyOn((await import('leaflet')).default.Map.prototype, 'fitBounds');
+  farther()!.click();
+  expect((fit.mock.lastCall![0] as L.LatLngBounds).contains([35.76, 139.7])).toBe(true); // in sight, not only drawn
+  expect(shown()).toEqual(names());
+  expect(pins()).toContain('遠い');
+  expect(farther()).toBeNull();
+  expect(document.activeElement!.textContent).toContain('遠い'); // the button had the focus
+  await swap(); // another month
+  expect([shown().includes('遠い'), farther()]).toEqual([true, null]);
+  await open(); // back from a booking page
+  asked.at(-1)!.give(NONE);
+  await settle();
+  expect([box().value, shown().includes('遠い'), farther()]).toEqual(['渋谷', true, null]);
+  await search('新渋谷', NONE); // another place
+  await search('渋谷', NONE);
+  expect(shown()).not.toContain('遠い');
+});
+
+test("10 km from a city's name", async () => {
+  const at = results(card('八', 0, 35.732), card('十一', 0, 35.76)); // 8 and 11.1 km
+  await open(at);
+  box().value = '渋谷区';
+  await swap(at);
+  asked.at(-1)!.give(found(2));
+  await settle();
+  expect([shown(), farther()!.textContent]).toEqual([['八'], '10 kmより遠い設置場所も表示（1件）']);
+  box().value = '渋谷区道玄坂';
+  await swap(at);
+  asked.at(-1)!.give(found(3)); // a town: 5 km, and nothing is
+  await settle();
+  expect([shown(), farther(), says()]).toEqual([['八', '十一'], null, '5 km以内に設置場所はありません。 渋谷区道玄坂一丁目の中心から近い順']);
+});
+
+test('an emptied box, or a place not found, shows every venue', async () => {
+  for (const text of ['', 'スターバックス']) {
+    await search('渋谷', NONE);
+    expect(shown()).not.toContain('遠い');
+    box().value = text;
+    document.dispatchEvent(new Event('htmx:after:swap')); // the same results, as Back may bring them
+    await settle();
+    if (text) { asked.at(-1)!.give(NONE); await settle(); }
+    expect([shown().includes('遠い'), pins().includes('遠い'), farther()]).toEqual([true, true, null]);
+  }
 });
