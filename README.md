@@ -111,6 +111,7 @@ An R2 bucket needs three rules:
 
 ## Documentation
 
+- [How it all connects](docs/architecture.md): the cluster, its actors and the services around them
 - [Connecting an owner's member app](docs/owner-integration.md): coupons, surveys and the till
 - [Payments](docs/payments.md) and [checking them in a Stripe sandbox](docs/stripe-playbook.md)
 - [When ads play](docs/ad-loop.md): the loop a screen plays, and the owner's share of it

@@ -86,6 +86,7 @@ R2 のバケットには、次の三つのルールが必要です。
 
 いずれも英語です。
 
+- [全体のつながり](docs/architecture.md)：クラスター、その中のアクター、周りのサービス
 - [オーナーの会員アプリをつなぐ](docs/owner-integration.md)：クーポン、アンケート、レジ
 - [支払い](docs/payments.md)と、[Stripe のサンドボックスでの確認](docs/stripe-playbook.md)
 - [広告が流れる順番](docs/ad-loop.md)：スクリーンが繰り返すループと、そのうちオーナーが使う分
