@@ -4,7 +4,6 @@ which routes use."""
 import asyncio
 from collections.abc import Callable, Mapping
 from typing import Any
-from uuid import UUID
 
 from ohra import (
     ActorContext,
@@ -32,21 +31,19 @@ from promoreel.pairing import PairingCmd, pairing_entity_type
 from promoreel.passkeys import ChallengeCmd, challenge_entity_type
 from promoreel.push import (
     SearchMsg,
-    SlotCmd,
     SlotMsg,
+    SlotNews,
     Subscribe,
     Unsubscribe,
     VenuesChanged,
     holder,
     listener,
     open_searches,
-    slot_entity_type,
 )
 from promoreel.site_map import SiteMap, SiteMapMsg, site_map
 from promoreel.sources import SourceCmd
 from promoreel.writer import WriteMsg
 
-SLOT_ENTITY = slot_entity_type()
 TLS_DIR = "/var/run/secrets/promoreel-cluster-tls"  # the Secret dev/cluster-tls.sh makes
 
 
@@ -61,7 +58,7 @@ class Refs:
     pairing: Callable[[str], EntityRef[PairingCmd]]
     site_map: SiteMap  # slot → hosts, read in memory
     sites: ActorRef[SiteMapMsg]  # where changes to it go
-    slot: Callable[[UUID], EntityRef[SlotCmd]]
+    slots: ActorRef[Topic.Command[SlotNews]]  # this pod's end of the topic
     source: Callable[[str], EntityRef[SourceCmd]]
 
     def __init__(self) -> None:
@@ -111,19 +108,16 @@ def root(
     refs: Refs,
     listen_url: str | None = None,
     *,
-    slots: Entity[SlotCmd] = SLOT_ENTITY,
-    beat_s: float = 5.0,
     sweep: Behavior[Any] | None = None,
     sources: Entity[SourceCmd] | None = None,
 ) -> Behavior[SlotMsg]:
-    """`slots` and `beat_s` are for tests; None for `listen_url`, `sweep` or `sources` starts
-    none of it."""
+    """None for `listen_url`, `sweep` or `sources` starts none of it."""
 
     def start(ctx: ActorContext[SlotMsg]) -> Behavior[SlotMsg]:
         to_writer = ctx.spawn(writer, "delivery-writer")
-        slot = start_entity(ctx, slots)
-        to_holder = ctx.spawn(holder(slot, beat_s), "screen-holder")
-        refs.slot = lambda slot_id: slot(str(slot_id))
+        news: Behavior[Topic.Command[SlotNews]] = Topic.apply("slots")
+        refs.slots = ctx.spawn(news, "slots-topic")
+        to_holder = ctx.spawn(holder(refs.slots), "screen-holder")
         refs.address = start_entity(ctx, ADDRESS_ENTITY)
         refs.challenge = start_entity(ctx, challenge_entity_type(refs.address))
         refs.pairing = start_entity(ctx, pairing_entity_type())
@@ -133,7 +127,7 @@ def root(
         if sources is not None:
             refs.source = start_entity(ctx, sources)
         if listen_url is not None:
-            start_singleton(ctx, listener(listen_url, slot, refs.venues), "listener")
+            start_singleton(ctx, listener(listen_url, refs.slots, refs.venues), "listener")
         if sweep is not None:
             start_singleton(ctx, sweep, "sweep")
         refs.ready.set()

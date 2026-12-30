@@ -6,10 +6,10 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import inf
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import psycopg
@@ -18,17 +18,7 @@ from ohra import (
     ActorRef,
     Behavior,
     Behaviors,
-    ClusterShardingSettings,
-    Entity,
-    EntityContext,
-    EntityTypeKey,
-    Find,
-    Listing,
-    PassivationStrategySettings,
     PostStop,
-    Receptionist,
-    Register,
-    ServiceKey,
     Signal,
     TimerScheduler,
     Topic,
@@ -106,9 +96,9 @@ async def listen(
             await asyncio.sleep(retry_s)
 
 
-# Each pod's screen holder keeps its own screens' open event streams; each slot is a sharded
-# entity that knows which holders watch it and pushes to them. They hold no booking data;
-# Postgres is the truth.
+# Screens. The listener publishes to a topic, which has an actor on every pod; each pod's screen
+# holder hears it and tells its own screens' open event streams, which fetch their list again.
+# Nothing here holds booking data; Postgres is the truth.
 
 type Send = Callable[[str], None]
 
@@ -135,54 +125,25 @@ class Unsubscribe:
 
 @remotable
 @dataclass(frozen=True)
-class SlotWatch:
-    """A holder has streams of the slot: at its first one, then every beat."""
-
-    slot: str
-    holder: ActorRef["HolderMsg"]
-
-
-@remotable
-@dataclass(frozen=True)
-class SlotUnwatch:
-    slot: str
-    holder: ActorRef["HolderMsg"]
-
-
-@remotable
-@dataclass(frozen=True)
 class SlotChanged:
-    pass
+    """What the slot's screens play may have changed; None: any slot's (the listener was away).
+    A pod just started may miss one; a screen asks again on its own (screen.ts, ASK_MS)."""
+
+    slot: str | None
 
 
 @remotable
 @dataclass(frozen=True)
 class SlotScanned:
+    slot: str
     screen: str
     booking: str
     age: float
 
 
-@remotable
 @dataclass(frozen=True)
-class SlotNew:
-    """The slot's entity didn't know the holder: it may have missed changes, so refresh."""
-
+class _SlotPush:
     slot: str
-
-
-@remotable
-@dataclass(frozen=True)
-class SlotPush:
-    slot: str
-    screen: str | None  # None: every screen of the slot
-    event: str
-
-
-@remotable
-@dataclass(frozen=True)
-class HoldersChanged:
-    """Any slot may have changed (the listener reconnected): refresh every stream."""
 
 
 @dataclass(frozen=True)
@@ -190,115 +151,64 @@ class _Push:
     pass
 
 
-@dataclass(frozen=True)
-class _Beat:
-    pass
-
-
-type SlotCmd = SlotWatch | SlotUnwatch | SlotChanged | SlotScanned | _Push
-type HolderMsg = Subscribe | Unsubscribe | SlotNew | SlotPush | HoldersChanged | _Beat
+type SlotNews = SlotChanged | SlotScanned  # what the topic carries
+type HolderMsg = Subscribe | Unsubscribe | SlotNews | _SlotPush
 type SlotMsg = Subscribe | Unsubscribe | WriteMsg  # what the root takes
 
-HOLDERS = ServiceKey[HolderMsg]("screen-holders")
-SLOT = EntityTypeKey[SlotCmd]("Slot")
 
-
-def slot_entity(
-    entity: EntityContext[SlotCmd], ttl_s: float = 15.0, coalesce_s: float = 1.0
-) -> Behavior[SlotCmd]:
-    """Pushes to the holders watching the slot; drops those silent for ttl_s; at most one
-    `changed` per coalesce_s, the last one trailing."""
-    slot = entity.entity_id
-
-    def start(timers: TimerScheduler[SlotCmd]) -> Behavior[SlotCmd]:
-        seen: dict[ActorRef[HolderMsg], float] = {}
-        pushed = -inf
-
-        def push(msg: SlotPush) -> None:
-            for holder in seen:
-                holder.tell(msg)
-
-        def on_message(msg: SlotCmd) -> Behavior[SlotCmd]:
-            nonlocal pushed
-            now = time.monotonic()
-            for holder in [h for h, at in seen.items() if at <= now - ttl_s]:
-                del seen[holder]
-            match msg:
-                case SlotWatch(_, holder):
-                    if holder not in seen:
-                        holder.tell(SlotNew(slot))
-                    seen[holder] = now
-                case SlotUnwatch(_, holder):
-                    seen.pop(holder, None)
-                case SlotChanged() if now - pushed < coalesce_s:
-                    if not timers.is_timer_active("push"):
-                        timers.start_single_timer("push", _Push(), pushed + coalesce_s - now)
-                case SlotChanged() | _Push():
-                    pushed = now
-                    push(SlotPush(slot, None, CHANGED))
-                case SlotScanned(screen, booking, age):
-                    push(SlotPush(slot, screen, scanned_event(UUID(booking), age)))
-            return Behaviors.same
-
-        return Behaviors.receive_message(on_message)
-
-    return Behaviors.with_timers(start)
-
-
-def slot_entity_type(
-    ttl_s: float = 15.0, coalesce_s: float = 1.0, idle_s: float = 30.0
-) -> Entity[SlotCmd]:
-    return Entity(SLOT, lambda e: slot_entity(e, ttl_s, coalesce_s)).with_settings(
-        ClusterShardingSettings().with_passivation_strategy(
-            PassivationStrategySettings.defaults.with_idle_entity_passivation(idle_s)
-        )
-    )
-
-
-def holder(slot: Callable[[str], ActorRef[SlotCmd]], beat_s: float = 5.0) -> Behavior[HolderMsg]:
-    """This pod's streams, slot -> screen -> sends. Watches each slot it has streams of."""
+def holder(
+    slots: ActorRef[Topic.Command[SlotNews]], coalesce_s: float = 1.0
+) -> Behavior[HolderMsg]:
+    """This pod's streams, slot -> screen -> sends: at most one `changed` per slot and coalesce_s,
+    the last one trailing."""
 
     def start(
         ctx: ActorContext[HolderMsg], timers: TimerScheduler[HolderMsg]
     ) -> Behavior[HolderMsg]:
-        Receptionist(ctx.system).ref.tell(Register(HOLDERS, ctx.self))
-        timers.start_timer_with_fixed_delay("beat", _Beat(), beat_s)
+        slots.tell(Topic.Subscribe(ctx.self))
         streams: dict[str, dict[str, set[Send]]] = {}
+        pushed: dict[str, float] = {}  # slot -> when it was last told of a change
 
-        def send(screens: Iterable[set[Send]], event: str) -> None:
-            for sends in screens:
-                for s in sends:
-                    s(event)
+        def push(slot: str) -> None:
+            pushed[slot] = time.monotonic()
+            for sends in streams[slot].values():
+                for send in sends:
+                    send(CHANGED)
+
+        def changed(slot: str) -> None:
+            wait = pushed.get(slot, -inf) + coalesce_s - time.monotonic()
+            if wait <= 0:
+                push(slot)
+            elif not timers.is_timer_active(slot):
+                timers.start_single_timer(slot, _SlotPush(slot), wait)
 
         def on_message(msg: HolderMsg) -> Behavior[HolderMsg]:
             match msg:
-                case Subscribe(slot_id, screen_id, s):
-                    key = str(slot_id)
-                    if key not in streams:
-                        slot(key).tell(SlotWatch(key, ctx.self))
-                    streams.setdefault(key, {}).setdefault(str(screen_id), set()).add(s)
-                case Unsubscribe(slot_id, screen_id, s):
-                    key = str(slot_id)
-                    screens = streams.get(key, {})
+                case Subscribe(slot_id, screen_id, send):
+                    screens = streams.setdefault(str(slot_id), {})
+                    screens.setdefault(str(screen_id), set()).add(send)
+                case Unsubscribe(slot_id, screen_id, send):
+                    slot = str(slot_id)
+                    screens = streams.get(slot, {})
                     sends = screens.get(str(screen_id), set())
-                    sends.discard(s)
+                    sends.discard(send)
                     if not sends:
                         screens.pop(str(screen_id), None)
-                    if not screens and streams.pop(key, None) is not None:
-                        slot(key).tell(SlotUnwatch(key, ctx.self))
-                case SlotPush(key, screen, event):
-                    screens = streams.get(key, {})
-                    send(
-                        screens.values() if screen is None else [screens.get(screen, set())], event
-                    )
-                case SlotNew(key):
-                    send(streams.get(key, {}).values(), CHANGED)
-                case HoldersChanged():
-                    for screens in streams.values():
-                        send(screens.values(), CHANGED)
-                case _Beat():
-                    for key in streams:
-                        slot(key).tell(SlotWatch(key, ctx.self))
+                    if not screens:
+                        streams.pop(slot, None)
+                        pushed.pop(slot, None)
+                case SlotChanged(None):
+                    for slot in streams:
+                        changed(slot)
+                case SlotChanged(slot) if slot in streams:
+                    changed(slot)
+                case _SlotPush(slot) if slot in streams:
+                    push(slot)
+                case SlotScanned(slot, screen, booking, age):
+                    for send in streams.get(slot, {}).get(screen, ()):
+                        send(scanned_event(UUID(booking), age))
+                case _:  # a slot with no screens on this pod
+                    pass
             return Behaviors.same
 
         return Behaviors.receive_message(on_message)
@@ -365,25 +275,23 @@ def open_searches(
 
 def listener(
     url: str,
-    slot: Callable[[str], ActorRef[SlotCmd]],
+    slots: ActorRef[Topic.Command[SlotNews]],
     venues: ActorRef[Topic.Command[VenuesChanged]],
     retry_s: float = 1.0,
 ) -> Behavior[Any]:
-    """Runs `listen` until stopped: a slot's change and a scan go to its entity, the venues' to
-    their topic; a (re)connect
-    refreshes every holder, since entities that aren't running can't be told."""
+    """Runs `listen` until stopped: slots' changes and scans go to one topic, the venues' to
+    another."""
 
-    def start(ctx: ActorContext[Any]) -> Behavior[Any]:
-        receptionist = Receptionist(ctx.system).ref
-
+    def start(_ctx: ActorContext[Any]) -> Behavior[Any]:
         def on_slot(slot_id: UUID | None) -> None:
-            if slot_id is None:
-                receptionist.tell(Find(HOLDERS, ctx.self))
-            else:
-                slot(str(slot_id)).tell(SlotChanged())
+            slots.tell(Topic.Publish(SlotChanged(None if slot_id is None else str(slot_id))))
 
         def on_scan(s: Scanned) -> None:
-            slot(str(s.slot_id)).tell(SlotScanned(str(s.screen_id), str(s.booking_id), s.age))
+            slots.tell(
+                Topic.Publish(
+                    SlotScanned(str(s.slot_id), str(s.screen_id), str(s.booking_id), s.age)
+                )
+            )
 
         def on_venues() -> None:
             venues.tell(Topic.Publish(VenuesChanged()))
@@ -392,17 +300,11 @@ def listener(
             listen(url, on_slot, on_scan, on_venues, retry_s=retry_s), name="listen"
         )
 
-        def on_message(msg: Any) -> Behavior[Any]:
-            if isinstance(msg, Listing):
-                for h in cast(Listing[HolderMsg], msg).service_instances:
-                    h.tell(HoldersChanged())
-            return Behaviors.same
-
         def on_signal(_ctx: ActorContext[Any], sig: Signal) -> Behavior[Any]:
             if sig is PostStop:
                 task.cancel()
             return Behaviors.same
 
-        return Behaviors.receive_message(on_message).receive_signal(on_signal)
+        return Behaviors.receive_message(lambda _: Behaviors.same).receive_signal(on_signal)
 
     return Behaviors.setup(start)

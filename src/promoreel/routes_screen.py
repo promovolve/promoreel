@@ -316,8 +316,7 @@ def router(
         sub = Subscribe(screen.slot_id, screen.id, queue.put_nowait)
 
         async def stream() -> AsyncGenerator[str]:
-            # subscribed before the first changed. A change the slot's entity hears before the
-            # holder's first watch isn't lost: the SlotNew answering that watch sends one more
+            # subscribed before the first changed, so nothing falls between the two
             system().tell(sub)
             if older := live.get(sub.screen_id):
                 older.put_nowait(END)

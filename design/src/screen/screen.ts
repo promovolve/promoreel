@@ -1,6 +1,6 @@
 // The venue screen page (served by Promoreel at /screen). Unpaired, it shows a code (and a QR) and waits for someone signed in to Promoreel
-// to claim it; then it plays its slot's ads in a loop, refetching them on each `changed` Promoreel pushes, and at the
-// slot's midnight. The token stays in localStorage and in headers only.
+// to claim it; then it plays its slot's ads in a loop, refetching them on each `changed` Promoreel pushes, at the
+// slot's midnight, and every 5 minutes in case a push was lost. The token stays in localStorage and in headers only.
 import '../../../../cuelay/src/player/cuelay-video';
 import type { Ad } from '../../../../cuelay/src/player/slot';
 import { parseScanned, parseScreenState } from './state';
@@ -73,8 +73,8 @@ const outbox = new Outbox({
   set: v => { try { localStorage.setItem(OUTBOX_KEY, v); } catch (e) { log(`play events kept in memory only: ${e}`); } },
 });
 
-async function call(path: string): Promise<Response> {
-  const r = await fetch(`${market}${path}`, { headers: { Authorization: `Bearer ${token.get()}` }, cache: 'no-store' });
+async function call(path: string, signal?: AbortSignal): Promise<Response> {
+  const r = await fetch(`${market}${path}`, { headers: { Authorization: `Bearer ${token.get()}` }, cache: 'no-store', signal });
   if (r.status === 401) throw new NotPaired();
   if (r.status === 403) throw new Refused(`${path}: address not allowed`);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
@@ -267,15 +267,25 @@ function fallBack(): void {
 }
 
 let refetchAt: ReturnType<typeof setTimeout> | undefined;
-async function refresh(): Promise<void> {
-  const state = parseScreenState(await (await call('/screen/state')).json());
+const ASK_MS = 5 * 60_000; // a `changed` can be lost on its way: this long without one, it asks
+let last: Promise<unknown> = Promise.resolve();
+/** Plays Promoreel's list as it is now. `keep`: one that hasn't changed plays on, not started over. One at a time:
+ *  asked twice at once on the day its token is renewed, the screen could keep the one that no longer works. */
+function refresh(keep = false): Promise<void> {
+  const mine = last.then(() => fetchList(keep));
+  last = mine.catch(() => {});
+  return mine;
+}
+async function fetchList(keep: boolean): Promise<void> {
+  const state = parseScreenState(await (await call('/screen/state', timeout(30_000))).json());
   if (!token.get()) return; // Disconnect was pressed while this was asked: it is a new screen now
   if (state.token) token.set(state.token); // the old one works until this one is used
   for (const why of state.skipped) log(`ad skipped: ${why}`);
   waiting = !!state.waiting;
   const at = Date.now();
   messages = state.messages.map(({ seconds, ...m }) => ({ ...m, until: at + seconds * 1000 }));
-  if (!tell(state.ads, state.name)) show(state.ads, state.name); // first: no ad starts under a message
+  const same = keep && state.name === named && JSON.stringify(state.ads) === JSON.stringify(entries);
+  if (!tell(state.ads, state.name)) { if (same) blank(); else show(state.ads, state.name); } // first: no ad starts under a message
   if (state.waiting) {
     clearTimeout(joinedAt); // it stays up until the slot is decided
     joinedAt = undefined;
@@ -290,7 +300,7 @@ async function refresh(): Promise<void> {
   log(`${state.ads.length} ad(s) until ${state.until}`);
   clearTimeout(refetchAt);
   const wait = (state.seconds + 1) * 1000; // just past the slot's midnight, counted down: this clock may be off
-  refetchAt = setTimeout(() => refresh().catch(lost), Math.min(wait, 2 ** 31 - 1));
+  refetchAt = setTimeout(() => refresh(wait > ASK_MS).catch(lost), Math.min(wait, ASK_MS));
 }
 
 /** Nothing to play: which screen this is, or, refused, why it is blank. */
@@ -333,7 +343,7 @@ function lost(e: unknown): void {
   failed(e);
   if (e instanceof NotPaired || !token.get()) return;
   fallBack();
-  if (!offline) { clearTimeout(refetchAt); refetchAt = setTimeout(() => refresh().catch(lost), 30_000); }
+  if (!offline) { clearTimeout(refetchAt); refetchAt = setTimeout(() => refresh(true).catch(lost), 30_000); }
 }
 
 /** The connection is gone: 「オフライン」 shows, and the time without it is recorded with what plays meanwhile. */

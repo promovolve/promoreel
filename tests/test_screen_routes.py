@@ -259,12 +259,9 @@ async def next_event(lines: AsyncIterator[str]) -> str:
     raise AssertionError("the stream ended")
 
 
-async def opened(lines: AsyncIterator[str], first_of_slot: bool) -> None:
-    """A stream opens with a changed; the pod's first of its slot gets one more, from the SlotNew
-    that answers the holder's first watch of the slot. Open them one by one, so which is first is
-    known."""
-    for _ in range(1 + first_of_slot):
-        assert await asyncio.wait_for(next_event(lines), 2) == "changed"
+async def opened(lines: AsyncIterator[str]) -> None:
+    """A stream opens with a changed."""
+    assert await asyncio.wait_for(next_event(lines), 2) == "changed"
 
 
 async def test_events_push_changed_per_slot(
@@ -277,13 +274,13 @@ async def test_events_push_changed_per_slot(
             auths = [await paired(http, pool, s, app) for s in (one, one, two)]
             async with AsyncExitStack() as stack:
                 streams: list[AsyncIterator[str]] = []
-                for auth, first in zip(auths, (True, False, True)):
+                for auth in auths:
                     s = await stack.enter_async_context(
                         http.stream("GET", "/screen/events", headers=auth)
                     )
                     assert s.headers["content-type"].startswith("text/event-stream")
                     streams.append(s.aiter_lines())
-                    await opened(streams[-1], first)
+                    await opened(streams[-1])
                 async with pool.connection() as conn:
                     await book(conn, one, sha, DAY, DAY)
                 for lines in streams[:2]:
@@ -301,12 +298,12 @@ async def test_a_new_event_stream_ends_the_older(
             auth, other = [await paired(http, pool, slot, app) for _ in range(2)]
             async with AsyncExitStack() as stack:
                 streams: list[AsyncIterator[str]] = []
-                for a, first in ((auth, True), (other, False), (auth, False)):
+                for a in (auth, other, auth):
                     s = await stack.enter_async_context(
                         http.stream("GET", "/screen/events", headers=a)
                     )
                     streams.append(s.aiter_lines())
-                    await opened(streams[-1], first)
+                    await opened(streams[-1])
 
                 async def drain(lines: AsyncIterator[str]) -> None:
                     async for _ in lines:
@@ -982,7 +979,7 @@ async def test_saving_the_sample_tells_the_screens(
             auth = await paired(http, pool, slot, app)
             async with http.stream("GET", "/screen/events", headers=auth) as s:
                 lines = s.aiter_lines()
-                await opened(lines, True)
+                await opened(lines)
                 async with pool.connection() as conn:
                     await set_sample(conn, [])
                 assert await asyncio.wait_for(next_event(lines), 2) == "changed"

@@ -226,6 +226,84 @@ test('a list fetched again mid-loop carries on, so its first ad is not played mo
   expect(started).toEqual(['b']);
 });
 
+/** The screen online with ads of `now()`; `push` is Promoreel's `changed`. Counts the times it asked. */
+async function listed(now: () => string[], answer: (r: Response, signal?: AbortSignal | null) => Promise<Response> = async r => r) {
+  let push!: () => void, asked = 0;
+  await load(async (url, init) => {
+    if (url.endsWith('/screen/events')) return new Response(new ReadableStream({ start(c) {
+      const write = (t: string) => c.enqueue(new TextEncoder().encode(t));
+      setInterval(() => write(': ping\n\n'), 25_000);
+      push = () => write('event: changed\ndata: {}\n\n');
+      push();
+    } }));
+    if (url.endsWith('/screen/state')) {
+      asked++;
+      return answer(Response.json({ ads: now().map(booking => ({ video: `https://cdn.example/${booking}.mp4`, clickThrough: null, adParameters: '{}', creative: fixture(), booking })), until: '', seconds: 36_000, name: 'Till 1' }), init?.signal);
+    }
+    return Response.json({ accepted: 0 });
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  const player = document.querySelector('cuelay-video') as HTMLElement & { playlist?: { booking?: string }[] };
+  return { push: async () => { push(); await vi.advanceTimersByTimeAsync(10); }, asked: () => asked, list: () => player.playlist, bookings: () => player.playlist?.map(a => a.booking) };
+}
+
+test('a change it was never told of plays within 5 minutes', async () => {
+  let ads = ['a'];
+  const s = await listed(() => ads);
+  ads = ['a', 'b'];
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect([s.bookings(), s.asked()]).toEqual([['a'], 1]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([s.bookings(), s.asked()]).toEqual([['a', 'b'], 2]);
+});
+
+test('asked every 5 minutes with nothing changed, the list playing is not started over', async () => {
+  const s = await listed(() => ['a', 'b']);
+  const playing = s.list();
+  await vi.advanceTimersByTimeAsync(16 * 60_000);
+  expect(s.asked()).toBe(4);
+  expect(s.list()).toBe(playing);
+});
+
+test('told of a change while it is asking, it asks again after that answer: two at once could each renew its token, and it keep the dead one', async () => {
+  let ads = ['a'], held: (() => void) | undefined, hold = false;
+  const s = await listed(() => ads, r => (hold ? new Promise(done => { held = () => done(r); }) : Promise.resolve(r)));
+  hold = true;
+  ads = ['old'];
+  await vi.advanceTimersByTimeAsync(5 * 60_000); // asked on its own, answered late
+  hold = false;
+  ads = ['new'];
+  await s.push();
+  expect(s.asked()).toBe(2);
+  held!();
+  await vi.advanceTimersByTimeAsync(10);
+  expect([s.asked(), s.bookings()]).toEqual([3, ['new']]);
+});
+
+test('asking in vain, it asks again without starting the list over', async () => {
+  let down = false;
+  const s = await listed(() => ['a', 'b'], async r => (down ? new Response('', { status: 500 }) : r));
+  const playing = s.list();
+  down = true;
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  down = false;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(s.asked()).toBe(3);
+  expect(s.list()).toBe(playing);
+});
+
+test('an answer that never comes is given up on, and it asks again', async () => {
+  vi.stubGlobal('AbortSignal', class { static timeout = undefined; }); // the page's own timer, which this clock moves
+  let ads = ['a'], hang = false;
+  const s = await listed(() => ads, (r, signal) => (hang ? new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('aborted')))) : Promise.resolve(r)));
+  hang = true;
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  hang = false;
+  ads = ['b'];
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(s.bookings()).toEqual(['b']);
+});
+
 /** A screen whose list is answered when the test says, after an ad's attempt that has not mounted yet. */
 async function attemptedThenWidget(): Promise<HTMLElement> {
   vi.useRealTimers();

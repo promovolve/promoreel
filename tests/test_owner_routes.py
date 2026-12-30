@@ -73,12 +73,12 @@ async def test_member_scan_reaches_its_screen(
             one, two = await paired(http, pool, slot, app), await paired(http, pool, slot, app)
             async with AsyncExitStack() as stack:
                 lines: list[AsyncIterator[str]] = []
-                for auth, first in ((one, True), (two, False)):
+                for auth in (one, two):
                     s = await stack.enter_async_context(
                         http.stream("GET", "/screen/events", headers=auth)
                     )
                     lines.append(s.aiter_lines())
-                    await opened(lines[-1], first)
+                    await opened(lines[-1])
                 sid = await scanned(http, one)
                 r = await http.post(
                     f"/owner/v1/scans/{sid}/member", headers=bearer(key), json={"member": "m-1"}

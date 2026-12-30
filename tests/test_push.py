@@ -4,12 +4,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from ohra import ActorRef, Find, Receptionist, ask, batching
-from ohra.testkit import ActorTestKit, TestProbe
+from ohra import ActorRef, Topic, batching
+from ohra.testkit import ActorTestKit
 from psycopg_pool import AsyncConnectionPool
 
 from promoreel.bookings import book, cancel
@@ -17,20 +16,14 @@ from promoreel.creatives import ingest
 from promoreel.media import Media
 from promoreel.push import (
     CHANGED,
-    HOLDERS,
-    HolderMsg,
-    HoldersChanged,
     Scanned,
     SlotChanged,
     SlotMsg,
-    SlotNew,
-    SlotPush,
     SlotScanned,
-    SlotWatch,
     Subscribe,
+    Unsubscribe,
     listen,
     scanned_event,
-    slot_entity_type,
 )
 from promoreel.runtime import Refs, root
 from promoreel.slots import create_slot
@@ -132,96 +125,88 @@ async def test_a_bad_scan_payload_is_skipped(pool: AsyncConnectionPool, db_url: 
 
 
 @asynccontextmanager
-async def a_pod(**kw: Any) -> AsyncGenerator[tuple[ActorTestKit, ActorRef[SlotMsg], Refs]]:
-    """`runtime.root` under a test kit, so probes can stand in for holders."""
+async def a_pod() -> AsyncGenerator[tuple[ActorTestKit, ActorRef[SlotMsg], Refs]]:
+    """`runtime.root` under a test kit."""
     async with ActorTestKit() as kit:
         refs = Refs()
-        pod = kit.spawn(root(batching(1, 1, lambda _: None), refs, **kw), "pod")
+        pod = kit.spawn(root(batching(1, 1, lambda _: None), refs), "pod")
         await asyncio.wait_for(refs.ready.wait(), 1)
         yield kit, pod, refs
 
 
-async def subscribed(
+async def streaming(
     pod: ActorRef[SlotMsg], slot: UUID, *screens: UUID
 ) -> list[asyncio.Queue[str]]:
-    """A stream per screen, opened one by one. The first hears one changed from the holder: the
-    SlotNew answering its first watch of the slot, after which the slot's entity knows it."""
-    queues: list[asyncio.Queue[str]] = []
-    for screen in screens:
-        q: asyncio.Queue[str] = asyncio.Queue()
+    """A stream per screen, known to the holder; opening one tells it nothing."""
+    queues: list[asyncio.Queue[str]] = [asyncio.Queue() for _ in screens]
+    for screen, q in zip(screens, queues):
         pod.tell(Subscribe(slot, screen, q.put_nowait))
-        if not queues:
-            assert await asyncio.wait_for(q.get(), 1) == CHANGED
-        queues.append(q)
+    await silent(*queues, s=0.05)
     return queues
+
+
+async def silent(*queues: asyncio.Queue[str], s: float = 0.2) -> None:
+    await asyncio.sleep(s)
+    assert all(q.empty() for q in queues)
 
 
 async def test_a_change_reaches_every_screen_of_the_slot_once() -> None:
     async with a_pod() as (_, pod, refs):
         slot = uuid4()
-        qa, qb = await subscribed(pod, slot, uuid4(), uuid4())
-        refs.slot(slot).tell(SlotChanged())
+        qa, qb = await streaming(pod, slot, uuid4(), uuid4())
+        (other,) = await streaming(pod, uuid4(), uuid4())
+        refs.slots.tell(Topic.Publish(SlotChanged(str(slot))))
         for q in (qa, qb):
             assert await asyncio.wait_for(q.get(), 1) == CHANGED
-        for q in (qa, qb):
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(q.get(), 0.2)
+        await silent(qa, qb, other, s=1.2)
 
 
 async def test_scanned_reaches_only_its_screen() -> None:
     async with a_pod() as (_, pod, refs):
         slot, a, b, booking = uuid4(), uuid4(), uuid4(), uuid4()
-        qa, qb = await subscribed(pod, slot, a, b)
-        refs.slot(slot).tell(SlotScanned(str(a), str(booking), 42.5))
+        qa, qb = await streaming(pod, slot, a, b)
+        refs.slots.tell(Topic.Publish(SlotScanned(str(slot), str(a), str(booking), 42.5)))
         sent = 'event: scanned\ndata: {"booking": "%s", "age": 42.5}\n\n' % booking
         assert await asyncio.wait_for(qa.get(), 1) == sent == scanned_event(booking, 42.5)
-        with pytest.raises(TimeoutError):
-            await asyncio.wait_for(qb.get(), 0.3)
+        await silent(qb)
 
 
-async def test_changes_in_a_burst_are_coalesced() -> None:
-    async with a_pod(slots=slot_entity_type(coalesce_s=0.3)) as (_, pod, refs):
-        slot = uuid4()
-        (qa,) = await subscribed(pod, slot, uuid4())
+async def test_changes_in_a_burst_are_coalesced_per_slot() -> None:
+    async with a_pod() as (_, pod, refs):
+        one, two = uuid4(), uuid4()
+        (qa,) = await streaming(pod, one, uuid4())
+        (qb,) = await streaming(pod, two, uuid4())
         for _ in range(5):
-            refs.slot(slot).tell(SlotChanged())
-        assert await asyncio.wait_for(qa.get(), 0.2) == CHANGED  # one now
-        assert await asyncio.wait_for(qa.get(), 0.5) == CHANGED  # one trailing
-        with pytest.raises(TimeoutError):
-            await asyncio.wait_for(qa.get(), 0.5)
+            refs.slots.tell(Topic.Publish(SlotChanged(str(one))))
+        refs.slots.tell(Topic.Publish(SlotChanged(str(two))))
+        assert await asyncio.wait_for(qa.get(), 0.5) == CHANGED  # one now
+        assert await asyncio.wait_for(qb.get(), 0.5) == CHANGED  # another slot's isn't held up
+        assert await asyncio.wait_for(qa.get(), 1.5) == CHANGED  # one trailing
+        await silent(qa, qb, s=1.2)
 
 
-async def test_a_restarted_entity_makes_the_holder_refresh() -> None:
-    # the entity passivates between two beats, so the next beat meets a new one
-    async with a_pod(slots=slot_entity_type(idle_s=0.2), beat_s=0.6) as (_, pod, _refs):
-        (qa,) = await subscribed(pod, uuid4(), uuid4())
-        assert await asyncio.wait_for(qa.get(), 1) == CHANGED
-
-
-async def test_a_silent_holder_is_dropped() -> None:
-    async with a_pod(slots=slot_entity_type(ttl_s=0.3, coalesce_s=0.01)) as (kit, _, refs):
-        slot = uuid4()
-        probe: TestProbe[HolderMsg] = kit.create_test_probe()
-        refs.slot(slot).tell(SlotWatch(str(slot), probe.ref))
-        await probe.expect_message(SlotNew(str(slot)), 1)
-        refs.slot(slot).tell(SlotChanged())
-        await probe.expect_message(SlotPush(str(slot), None, CHANGED), 1)
-        await asyncio.sleep(0.4)
-        refs.slot(slot).tell(SlotChanged())
-        await probe.expect_no_message(0.3)
-
-
-async def test_holders_changed_reaches_every_stream() -> None:
-    async with a_pod() as (kit, pod, _):
+async def test_any_slot_may_have_changed_reaches_every_stream() -> None:
+    async with a_pod() as (_, pod, refs):
         queues = [
-            *await subscribed(pod, uuid4(), uuid4()),
-            *await subscribed(pod, uuid4(), uuid4()),
+            *await streaming(pod, uuid4(), uuid4()),
+            *await streaming(pod, uuid4(), uuid4()),
         ]
-        listing = await ask(Receptionist(kit.system).ref, lambda r: Find(HOLDERS, r), 1)
-        (holder,) = listing.service_instances
-        holder.tell(HoldersChanged())
+        refs.slots.tell(Topic.Publish(SlotChanged(None)))  # the listener was away
         for q in queues:
             assert await asyncio.wait_for(q.get(), 1) == CHANGED
+
+
+async def test_a_closed_stream_hears_nothing_more() -> None:
+    async with a_pod() as (_, pod, refs):
+        slot, a = uuid4(), uuid4()
+        gone, stays = asyncio.Queue[str](), asyncio.Queue[str]()
+        pod.tell(Subscribe(slot, a, sent := gone.put_nowait))
+        pod.tell(Subscribe(slot, a, stays.put_nowait))
+        pod.tell(Unsubscribe(slot, a, sent))
+        await silent(gone, stays, s=0.05)
+        refs.slots.tell(Topic.Publish(SlotChanged(str(slot))))
+        assert await asyncio.wait_for(stays.get(), 1) == CHANGED
+        assert gone.empty()
 
 
 async def test_listen_logs_any_error_and_reconnects(

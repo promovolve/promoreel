@@ -12,6 +12,7 @@ from ohra import (
     ClusterSettings,
     DistributedData,
     Replicator,
+    Topic,
     ask,
     batching,
 )
@@ -37,15 +38,11 @@ from promoreel.passkeys import (
 )
 from promoreel.push import (
     CHANGED,
-    HoldersChanged,
     SlotChanged,
-    SlotNew,
-    SlotPush,
     SlotScanned,
-    SlotUnwatch,
-    SlotWatch,
     Subscribe,
     VenuesChanged,
+    scanned_event,
 )
 from promoreel.runtime import Refs, root
 from promoreel.site_map import KEY, PutAll, PutSlot
@@ -74,14 +71,9 @@ def test_every_remotable_message_round_trips() -> None:
         ChallengeTaken("Y2hhbGxlbmdl", {"user": "u1"}),
         ChallengeTaken(None, {}),
         ChallengeTake(ref),
-        SlotWatch(slot, ref),
-        SlotUnwatch(slot, ref),
-        SlotChanged(),
-        SlotScanned(str(uuid4()), str(uuid4()), 42.5),
-        SlotNew(slot),
-        SlotPush(slot, None, CHANGED),
-        SlotPush(slot, str(uuid4()), CHANGED),
-        HoldersChanged(),
+        SlotChanged(slot),
+        SlotChanged(None),
+        SlotScanned(slot, str(uuid4()), str(uuid4()), 42.5),
         VenuesChanged(),
         PutSlot(slot, "example.com", 7),
         PutAll({slot: "example.com localhost:8799", str(uuid4()): ""}, 7),
@@ -133,11 +125,20 @@ async def test_a_change_crosses_nodes() -> None:
             for refs, port in ((a_refs, ports[0]), (b_refs, ports[1]))
         ]
         await asyncio.wait_for(all_up([a, b]), 30)
-        slot, q = uuid4(), asyncio.Queue[str]()
-        b.tell(Subscribe(slot, uuid4(), q.put_nowait))
-        assert await asyncio.wait_for(q.get(), 10) == CHANGED  # the entity's SlotNew
-        a_refs.slot(slot).tell(SlotChanged())
-        assert await asyncio.wait_for(q.get(), 10) == CHANGED
+        slot, screen, booking, q = uuid4(), uuid4(), uuid4(), asyncio.Queue[str]()
+        b.tell(Subscribe(slot, screen, q.put_nowait))
+
+        async def crosses() -> None:  # A learns of B's topic a moment after B is up
+            while q.empty():
+                a_refs.slots.tell(Topic.Publish(SlotChanged(str(slot))))
+                await asyncio.sleep(0.2)
+
+        await asyncio.wait_for(crosses(), 20)
+        assert q.get_nowait() == CHANGED
+        a_refs.slots.tell(Topic.Publish(SlotScanned(str(slot), str(screen), str(booking), 3.0)))
+        while (event := await asyncio.wait_for(q.get(), 10)) == CHANGED:  # the last of the burst
+            pass
+        assert event == scanned_event(booking, 3.0)
 
         payload = {"user": "u1"}
         token = await Ceremonies(a_refs).put(b"challenge", payload, "10.1.1.1")

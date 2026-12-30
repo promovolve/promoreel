@@ -12,9 +12,10 @@ codes, sign-ins in progress, counters, copies, and the last moment's web views a
 
 | Actor | What it does |
 | --- | --- |
-| `screen-holder` | Holds the event streams (`/screen/events`) of the screens connected to this pod. |
+| `screen-holder` | Holds the event streams (`/screen/events`) of the screens connected to this pod. Sends at most one update a second for each slot. |
 | `open-searches` | Holds the event streams (`/venues/events`) of the venue searches open on this pod. Sends at most one update a second. |
-| `venues-topic` | This pod's end of the ohra `Topic` that says "the venues may have changed". |
+| `slots-topic` | This pod's end of the ohra `Topic` for screens: "this slot may have changed", or a scan. |
+| `venues-topic` | The same for searches: "the venues may have changed". |
 | `delivery-writer` | Writes plays, views and answers to Postgres in batches. |
 | `site-map` | Which websites may show each web slot, in memory: read from Postgres at the start and after each change, and copied between pods with ohra's Distributed Data. |
 
@@ -27,7 +28,6 @@ starts again, empty, when it is next needed.
 | --- | --- | --- |
 | `listener` | singleton | Listens to Postgres and passes on what it hears. |
 | `sweep` | singleton | Expires orders, settles days, refunds, pays out and cleans up. A Postgres lock keeps two from running at once. |
-| `Slot` | one per slot | Knows which pods have screens of the slot, and pushes to those only. |
 | `ScreenPairing` | one per code | Keeps a pairing code for 15 minutes, and tells the waiting screen when someone claims it. |
 | `PasskeyChallenge` | one per sign-in | Keeps a passkey challenge, usable once, so a sign-in may start on one pod and finish on another. |
 | `ClientAddress` | one per address | Counts attempts, so the limits hold across pods. |
@@ -43,29 +43,30 @@ sequenceDiagram
     participant Any as Any pod
     participant DB as Postgres
     participant L as listener
-    participant Slot
-    participant Topic as venues-topic
+    participant Topics as slots-topic, venues-topic
     participant Pods as Pods with open streams
     participant Out as Screens and searches
 
     Any->>DB: a booking commits
     DB-->>L: NOTIFY promoreel_slot, promoreel_venues
     par to the slot's screens
-        L->>Slot: SlotChanged
-        Slot->>Pods: SlotPush, to each screen-holder watching
+        L->>Topics: publish SlotChanged
+        Topics->>Pods: to screen-holder on every pod
         Pods-->>Out: event: changed
         Out->>Any: fetch the schedule
     and to open searches
-        L->>Topic: publish VenuesChanged
-        Topic->>Pods: to open-searches on every pod
+        L->>Topics: publish VenuesChanged
+        Topics->>Pods: to open-searches on every pod
         Pods-->>Out: event: changed
         Out->>Any: fetch the list
     end
 ```
 
-- **A member's QR scan** goes the `Slot` way too (`promoreel_scan`), to the one screen that was scanned.
+- **A member's QR scan** goes through `slots-topic` too (`promoreel_scan`), and only the scanned screen is told.
 - **When the listener reconnects,** it may have missed something, so it tells every screen and open
   search to fetch again.
+- **A topic doesn't repeat a lost message,** so a screen also asks for its schedule every 5 minutes. If
+  nothing changed, what is playing carries on.
 
 ## Starting, and new versions
 
@@ -78,5 +79,5 @@ sequenceDiagram
   cluster.
 
 The code: [`runtime.py`](../src/promoreel/runtime.py) starts the actors, and
-[`push.py`](../src/promoreel/push.py) has the listener, `Slot`, the holders and the searches. The
+[`push.py`](../src/promoreel/push.py) has the listener, the screen holder and the searches. The
 manifest is [`deploy/k8s`](../deploy/k8s).
