@@ -69,12 +69,13 @@ function searchMap(el: HTMLElement): L.Map {
 let from: Near | null = null; // the place the results are ordered from
 let here: L.Marker | undefined;
 
-/** The place searched from, in sight with the three venues nearest it, or with all of them. */
-function mark(map: L.Map, at: Near): void {
+/** The place searched from, in sight with the three venues nearest it, or with all of them; `still`: the map stays where it is. */
+function mark(map: L.Map, at: Near, still = false): void {
   here?.remove();
   const html = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="4"/></svg>';
   here = L.marker([at.lat, at.lng], { icon: L.divIcon({ className: 'here', html, iconSize: [24, 24] }), interactive: false, keyboard: false }).addTo(map);
-  map.invalidateSize(); // the distances may have brought a scrollbar
+  map.invalidateSize({ pan: !still }); // the distances may have brought a scrollbar
+  if (still) return;
   const near = spots(document).sort((a, b) => metres(at, a) - metres(at, b)).slice(0, wide(last) ? undefined : 3);
   map.fitBounds(L.latLngBounds([at, ...near].map(s => [s.lat, s.lng])), { padding: [40, 40], maxZoom: 15 });
   map.attributionControl.addAttribution(DATA).addAttribution(STATIONS);
@@ -293,14 +294,17 @@ const NEARBY_M = { station: 5000, lot: 5000, town: 5000, city: 10_000 };
 const WIDE = 'near-wide'; // the place typed when that button was pressed: it lasts until another is
 const wide = (text?: string) => !!text && tab(() => sessionStorage.getItem(WIDE)) === text;
 
-/** Orders the results from the place typed: nearest first, in each of the server's groups. */
-async function near(): Promise<void> {
+/** Orders the results from the place typed: nearest first, in each of the server's groups.
+ *  `again`: the same search's newer results, whatever is being typed meanwhile. */
+async function near(again = false): Promise<void> {
   const [box, says] = [document.querySelector<HTMLInputElement>('#near'), document.querySelector<HTMLElement>('#near-says')];
   if (!box || !says) return;
   if (box !== boxed) nearBox(boxed = box);
   const mine = ++turn;
-  const text = box.value.trim();
-  tab(() => sessionStorage.setItem(KEPT, text));
+  const still = again && !!from; // else the place is still looked up, and the map hasn't gone there
+  const say = (line: string) => { if (says.textContent !== line) says.textContent = line; }; // a screen reader reads it each time
+  const text = again ? last : box.value.trim();
+  if (!again) tab(() => sessionStorage.setItem(KEPT, text));
   const cards = [...document.querySelectorAll<HTMLElement>('.cards > li')].map(el => (
     { el, group: Number(el.dataset.group), at: el.dataset.lat ? { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) } : null }));
   const pinned = cards.flatMap(c => c.at ?? []);
@@ -313,17 +317,18 @@ async function near(): Promise<void> {
   };
   if (!from || last !== text) {
     from = null;
+    last = text;
     if (!wide(text)) tab(() => sessionStorage.removeItem(WIDE));
     hide([]);
-    says.textContent = '';
+    say('');
     if (!text) return;
     const place = await findNear(text, reader(filesOf(says)), await allStations(), pinned);
     if (mine !== turn) return;
-    [from, last] = [place, text];
+    from = place;
   }
-  says.textContent = !from ? says.dataset.missing! : !pinned.length ? ''
+  const line = !from ? says.dataset.missing! : !pinned.length ? ''
     : says.dataset[from.kind === 'station' ? 'near' : from.kind === 'lot' ? 'lot' : 'centre']!.replace('{place}', from.name);
-  if (!from) return;
+  if (!from) return say(line);
   const place = from;
   const off = (c: typeof cards[number]) => (c.at ? metres(place, c.at) : Infinity);
   cards.sort((a, b) => a.group - b.group || (off(a) === off(b) ? 0 : off(a) - off(b)));
@@ -336,7 +341,7 @@ async function near(): Promise<void> {
   const away = cards.filter(c => c.at && off(c) > limit);
   const none = away.length > 0 && away.length === pinned.length;
   const fill = (text: string) => text.replace('{d}', `${limit / 1000} km`).replace('{n}', `${away.length}`);
-  if (none) says.textContent = fill(says.dataset.none!) + (ja ? '' : ' ') + says.textContent;
+  say(none ? fill(says.dataset.none!) + (ja ? '' : ' ') + line : line);
   const waiting = wide(text) || none ? [] : away;
   hide(waiting);
   if (waiting.length) {
@@ -351,7 +356,7 @@ async function near(): Promise<void> {
     document.querySelector('.cards')!.after(more);
   }
   const map = drawnMap();
-  if (map) mark(map, place);
+  if (map) mark(map, place, still);
 }
 
 /** The box keeps its place while the tab is open, and suggests names as they are typed. */
@@ -370,9 +375,69 @@ function nearBox(box: HTMLInputElement): void {
 }
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `@layer leaflet { ${css} }` }));
+const results = () => document.querySelector('#find');
+let raw = ''; // the results as the server sent them, before `near` ordered them
+let asks = 0; // the last answer wins
+
+/** Fetches the open search's results again, and shows them if they changed: the map stays as it is. */
+async function refresh(): Promise<void> {
+  const [mine, url] = [++asks, location.href];
+  const page = await fetch(url).then(r => (r.ok && !r.redirected ? r.text() : ''), () => '');
+  const [now, sent] = [results(), new DOMParser().parseFromString(page, 'text/html').querySelector('#find')];
+  // another search meanwhile brought its own
+  if (mine !== asks || url !== location.href || !now || !sent || sent.outerHTML === raw) return;
+  raw = sent.outerHTML;
+  const next = document.adoptNode(sent);
+  const held = now.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  const open = pins?.getLayers().map(p => p as L.Marker).find(p => p.isPopupOpen())?.getLatLng();
+  const map = now.querySelector('#venue-map');
+  if (map) next.querySelector('#venue-map')?.replaceWith(map);
+  now.replaceChildren(...next.childNodes);
+  await near(true);
+  start(document);
+  if (open) pins?.getLayers().map(p => p as L.Marker).find(p => p.getLatLng().equals(open))?.openPopup();
+  if (held && document.activeElement === document.body) {
+    // else the new one in its place: the button, a pin, or a link
+    const same = held.isConnected ? held : [...now.querySelectorAll<HTMLElement>('#farther, .pin, a')]
+      .find(el => el.id === held.id && el.title === held.title && el.getAttribute('href') === held.getAttribute('href'));
+    same?.focus({ preventScroll: true });
+  }
+}
+
+const RETRY_MS = 30_000;
+let live: EventSource | undefined;
+let away = document.hidden; // a change may have been missed
+
+/** Hears of changes to what the open search lists, while its tab is in sight. */
+function follow(): void {
+  if (document.hidden || !document.querySelector('#near')) {
+    live?.close();
+    live = undefined;
+    away = true;
+    return;
+  }
+  if (live) return;
+  const mine = live = new EventSource('/venues/events');
+  mine.addEventListener('changed', () => void refresh());
+  mine.addEventListener('open', () => {
+    if (away) void refresh();
+    away = false;
+  });
+  mine.addEventListener('error', () => {
+    away = true;
+    if (mine.readyState !== EventSource.CLOSED || live !== mine) return; // it reconnects by itself
+    live = undefined; // refused, as while the server restarts
+    setTimeout(follow, RETRY_MS);
+  });
+}
+
 const show = () => {
+  asks++; // a refresh still on its way is older
+  raw = results()?.outerHTML ?? '';
   void near(); // first: it lets go of the last place before the new map is drawn round it
   start(document);
+  follow();
 };
 show();
 document.addEventListener('htmx:after:swap', show);
+document.addEventListener('visibilitychange', follow);

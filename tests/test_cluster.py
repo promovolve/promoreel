@@ -45,6 +45,7 @@ from promoreel.push import (
     SlotUnwatch,
     SlotWatch,
     Subscribe,
+    VenuesChanged,
 )
 from promoreel.runtime import Refs, root
 from promoreel.site_map import KEY, PutAll, PutSlot
@@ -81,6 +82,7 @@ def test_every_remotable_message_round_trips() -> None:
         SlotPush(slot, None, CHANGED),
         SlotPush(slot, str(uuid4()), CHANGED),
         HoldersChanged(),
+        VenuesChanged(),
         PutSlot(slot, "example.com", 7),
         PutAll({slot: "example.com localhost:8799", str(uuid4()): ""}, 7),
     ]

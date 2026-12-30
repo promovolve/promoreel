@@ -1,11 +1,13 @@
 """Venues: an owner's Settings → 店舗, and the advertiser's directory of them."""
 
+import asyncio
+from collections.abc import AsyncGenerator
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from promoreel import assets, install, ios, routes_start, venues
 from promoreel.bookings import today_in
@@ -19,9 +21,11 @@ from promoreel.pages import (
     require_owner_admin,
     same_origin,
 )
+from promoreel.push import Watch
 from promoreel.sessions import Session
 from promoreel.venues import VenueError
 
+HEARTBEAT_S = 25
 PHOTO_EXTS = ("png", "jpg", "jpeg", "webp")
 
 
@@ -123,5 +127,29 @@ def router() -> APIRouter:
             request, "venues.html", cards=cards, prefectures=venues.PREFECTURES, kinds=kinds,
             months=months, f={"month": month, "kind": kind, "placement": placement},
         )  # fmt: skip
+
+    @r.get("/venues/events", dependencies=[Depends(require_advertiser)])
+    async def events(request: Request) -> StreamingResponse:
+        """Tells an open search that what it lists may have changed; never what changed."""
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        searches = request.app.state.refs.searches
+
+        async def stream() -> AsyncGenerator[str]:
+            searches.tell(Watch(queue.put_nowait, True))
+            try:
+                yield ": open\n\n"
+                while True:
+                    try:
+                        yield await asyncio.wait_for(queue.get(), HEARTBEAT_S)
+                    except TimeoutError:
+                        yield ": ping\n\n"
+            finally:  # a disconnect cancels the stream here
+                searches.tell(Watch(queue.put_nowait, False))
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     return r

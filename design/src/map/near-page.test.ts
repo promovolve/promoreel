@@ -51,6 +51,21 @@ document.addEventListener = (kind: string, heard: EventListener, ...rest: unknow
   add(kind, heard, ...rest as []);
 };
 let files: Record<string, unknown>;
+let held: Promise<void> | undefined; // the server's answer waits for it
+let sent: string; // the results the server has now
+const streams: Stream[] = [];
+class Stream extends EventTarget {
+  static CLOSED = 2;
+  readyState = 1;
+  constructor(public url: string) { super(); streams.push(this); }
+  close() { this.readyState = 2; }
+}
+const hear = async (kind: string) => { streams.at(-1)!.dispatchEvent(new Event(kind)); await settle(); };
+const look = async (hidden: boolean) => {
+  Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+};
 
 beforeEach(async () => {
   asked.length = 0;
@@ -59,7 +74,13 @@ beforeEach(async () => {
     '/static/stations.json': [['渋谷', 35.659, 139.702], ['新渋谷', 35.6, 139.6]],
     '/a.json': { data: [{ pref: '東京都', cities: [{ city: '渋谷区', point: [139.7, 35.66] }, { city: '横浜市', ward: '西区', point: [139.6, 35.4] }] }] },
   };
+  sent = LIST;
+  held = undefined;
+  streams.length = 0;
+  vi.stubGlobal('EventSource', Stream);
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url === location.href && held) await held;
+    if (url === location.href) return new Response(`<html><body>${body(sent)}</body></html>`);
     const file = files[new URL(url, location.origin).pathname];
     return new Response(JSON.stringify(file ?? null), { status: file ? 200 : 404 });
   });
@@ -225,4 +246,105 @@ test('an emptied box, or a place not found, shows every venue', async () => {
     if (text) { asked.at(-1)!.give(NONE); await settle(); }
     expect([shown().includes('遠い'), pins().includes('遠い'), farther()]).toEqual([true, true, null]);
   }
+});
+
+const FULL = results(card('遠い', 0, 35.76), card('印なし', 0), card('ページ', 0), card('月なし', 1, 35.661), card('近い', 2, 35.67), card('満枠', 2, 35.6601));
+
+test('a venue filling up moves on an open search; the map and the place stay', async () => {
+  await search('渋谷', NONE);
+  const map = document.querySelector('#venue-map');
+  const { default: L } = await import('leaflet');
+  const fit = vi.spyOn(L.Map.prototype, 'fitBounds').mockClear();
+  document.querySelector<HTMLElement>('.cards a')!.focus();
+  box().value = '新渋'; // half typed: nobody pressed Search
+  sent = FULL;
+  await hear('changed');
+  expect(shown()).toEqual(['印なし', 'ページ', '月なし', '満枠', '近い']);
+  expect(says()).toBe('渋谷駅から近い順');
+  expect(farther()).not.toBeNull();
+  expect(document.querySelector('#venue-map')).toBe(map);
+  expect(pins()).toEqual(['月なし', '満枠', '近い']);
+  expect(document.querySelectorAll('.here')).toHaveLength(1);
+  expect(fit).not.toHaveBeenCalled(); // where the advertiser left it
+  expect(document.activeElement!.closest('.cards')).not.toBeNull();
+  expect(box().value).toBe('新渋');
+});
+
+test('nothing moves when the results are the same', async () => {
+  await search('渋谷', NONE);
+  const cards = [...document.querySelectorAll('.cards li')];
+  await hear('changed');
+  expect([...document.querySelectorAll('.cards li')]).toEqual(cards);
+  expect(cards.every(c => c.isConnected)).toBe(true);
+});
+
+test('with no place, the order is the server\'s', async () => {
+  sent = FULL;
+  await hear('changed');
+  expect(names()).toEqual(['遠い', '印なし', 'ページ', '月なし', '近い', '満枠']);
+  sent = '<p>none</p>';
+  await hear('changed');
+  expect(document.querySelector('#find')!.innerHTML).toBe('<p>none</p>');
+});
+
+test('a search looks again after its connection was away, and has none in a hidden tab', async () => {
+  sent = FULL;
+  await hear('open'); // the first: the page is new
+  expect(names()[1]).toBe('近い');
+  await hear('error');
+  await hear('open');
+  expect(names()[1]).toBe('印なし');
+  await look(true);
+  expect(streams.map(s => s.readyState)).toEqual([2]);
+  sent = LIST;
+  await look(false);
+  expect(streams).toHaveLength(2);
+  await hear('open');
+  expect(names()[1]).toBe('近い');
+});
+
+test('the button and a pin keep the focus when the results move', async () => {
+  await search('渋谷', NONE);
+  farther()!.focus();
+  sent = FULL;
+  await hear('changed');
+  expect(document.activeElement).toBe(farther());
+  document.querySelector<HTMLElement>('.pin[title="近い"]')!.focus();
+  sent = LIST;
+  await hear('changed');
+  expect((document.activeElement as HTMLElement).title).toBe('近い');
+});
+
+test('a change heard while the place is looked up still shows the place', async () => {
+  await search('渋谷区道玄坂1-12-1');
+  const { default: L } = await import('leaflet');
+  const fit = vi.spyOn(L.Map.prototype, 'fitBounds').mockClear();
+  sent = FULL;
+  await hear('changed');
+  asked.at(-1)!.give(found(8));
+  await settle();
+  expect(fit).toHaveBeenCalledOnce();
+  expect(shown().at(-1)).toBe('近い');
+});
+
+test('the line is not said again when it stays the same', async () => {
+  await search('渋谷', NONE);
+  const said: unknown[] = [];
+  const watch = new MutationObserver(m => said.push(...m));
+  watch.observe(document.querySelector('#near-says')!, { childList: true, characterData: true, subtree: true });
+  sent = FULL;
+  await hear('changed');
+  watch.disconnect();
+  expect([shown()[0], said]).toEqual(['印なし', []]);
+});
+
+test('an answer older than a search is dropped', async () => {
+  let give = () => {};
+  held = new Promise(r => { give = r; });
+  sent = FULL;
+  await hear('changed');
+  await swap(results(card('別の月', 0, 35.67)));
+  give();
+  await settle();
+  expect(names()).toEqual(['別の月']);
 });

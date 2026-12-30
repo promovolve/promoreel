@@ -732,11 +732,11 @@ wheels = [
 
 [[package]]
 name = "ohra"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4c/45/893e2a2b913fe198c3f3f85b21a5f6bea281ff013f28553a07e35f4c8f67/ohra-0.8.0.tar.gz", hash = "sha256:3540574c254cfca2cb0298c234a44287417d68e71593797f8d8584378d8d1d1b", size = 390014, upload-time = "2026-11-15T01:18:12.198Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e0/44/df8b03d9016b475f2c096fa16563b482397f0c137a83ad7a9c7fe15df3ad/ohra-0.9.0.tar.gz", hash = "sha256:d8c8ce515b7cb90c9ed1fe4fe53bb35900819f365d96c42b5abba87661dc0f96", size = 469152, upload-time = "2026-12-19T15:25:12.666Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/17/1514b9cdb26decb60db0fd437b8196a928b9aeaa5c81edd1262c65a98fb5/ohra-0.8.0-py3-none-any.whl", hash = "sha256:20d446f81a4416447982ad2d9d3a3f938d5df30da3e7d8b714f416a0bf8a5c66", size = 364639, upload-time = "2026-11-15T01:18:10.698Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/fd/99095fccff21f91c8a21467b7cec415f9baeab9d6d5bc7b2441be158d0d4/ohra-0.9.0-py3-none-any.whl", hash = "sha256:4b08cc874c84de74946f171973ae06f06825f367c271cf09ae3b2c25c091f429", size = 440463, upload-time = "2026-12-19T15:25:10.763Z" },
 ]
 
 [package.optional-dependencies]
@@ -839,7 +839,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.26.0" },
-    { name = "ohra", extras = ["web", "postgres"], specifier = ">=0.5.1" },
+    { name = "ohra", extras = ["web", "postgres"], specifier = ">=0.9.0" },
     { name = "pgserver", marker = "extra == 'dev'", specifier = ">=0.1.4" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.380" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },

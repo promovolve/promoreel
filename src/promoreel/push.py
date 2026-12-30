@@ -1,6 +1,6 @@
-"""Pushing to screens. `book` and `cancel` NOTIFY the slot, and an owner's member claim
-NOTIFYs the scan, inside their transaction, so Postgres delivers it only if they commit;
-`listen` hears both, run by the listener singleton."""
+"""Pushing to screens, and to advertisers' open searches (at the end). `book` and `cancel`
+NOTIFY the slot, and an owner's member claim NOTIFYs the scan, inside their transaction, so
+Postgres delivers it only if they commit; `listen` hears both, run by the listener singleton."""
 
 import asyncio
 import json
@@ -31,6 +31,7 @@ from ohra import (
     ServiceKey,
     Signal,
     TimerScheduler,
+    Topic,
     remotable,
 )
 
@@ -41,6 +42,7 @@ log = logging.getLogger(__name__)
 
 CHANNEL = "promoreel_slot"
 SCAN_CHANNEL = "promoreel_scan"  # payload: {"slot": …, "screen": …, "booking": …, "age": seconds}
+VENUES_CHANNEL = "promoreel_venues"  # no payload; sent by migration 0079's triggers
 
 
 @dataclass(frozen=True)
@@ -68,19 +70,26 @@ async def listen(
     url: str,
     on_slot: Callable[[UUID | None], None],
     on_scan: Callable[[Scanned], None],
+    on_venues: Callable[[], None] = lambda: None,
     *,
     retry_s: float = 1.0,
 ) -> None:
-    """Until cancelled: `on_slot(None)` on every (re)connect, since a change may have been missed
-    while away, then `on_slot(slot)` or `on_scan(scanned)` per notification; a bad payload is
-    skipped. Scans missed while away are not replayed. Reconnects when the connection drops."""
+    """Until cancelled: `on_slot(None)` and `on_venues()` on every (re)connect, since a change may
+    have been missed while away, then `on_slot(slot)`, `on_scan(scanned)` or `on_venues()` per
+    notification; a bad payload is skipped. Scans missed while away are not replayed. Reconnects
+    when the connection drops."""
     while True:
         try:
             async with await psycopg.AsyncConnection.connect(url, autocommit=True) as conn:
                 await conn.execute(f"listen {CHANNEL}")
                 await conn.execute(f"listen {SCAN_CHANNEL}")
+                await conn.execute(f"listen {VENUES_CHANNEL}")
                 on_slot(None)
+                on_venues()
                 async for n in conn.notifies():
+                    if n.channel == VENUES_CHANNEL:
+                        on_venues()
+                        continue
                     if n.channel == SCAN_CHANNEL:
                         if scanned := _scanned(n.payload):
                             on_scan(scanned)
@@ -297,10 +306,71 @@ def holder(slot: Callable[[str], ActorRef[SlotCmd]], beat_s: float = 5.0) -> Beh
     return Behaviors.setup(lambda ctx: Behaviors.with_timers(lambda t: start(ctx, t)))
 
 
+# Advertisers' open searches. The listener publishes to a topic, which has an actor on every pod;
+# each pod's `open_searches` hears it and tells its pages, which fetch their list again.
+
+
+@remotable
+@dataclass(frozen=True)
+class VenuesChanged:
+    """What a search lists may have changed. It says no more: whoever hears it reads the database.
+    A pod just started may miss one; the topic keeps none."""
+
+
+@dataclass(frozen=True)
+class Watch:
+    """A page's stream opens (`on`) or closes."""
+
+    send: Send
+    on: bool
+
+
+type SearchMsg = VenuesChanged | Watch | _Push
+
+
+def open_searches(
+    venues: ActorRef[Topic.Command[VenuesChanged]], coalesce_s: float = 1.0
+) -> Behavior[SearchMsg]:
+    """This pod's open searches: at most one `changed` per coalesce_s, the last one trailing.
+
+    ponytail: any change anywhere makes every open search ask again; when that is too many
+    queries, answer them from a copy in memory, refreshed by this topic."""
+
+    def start(
+        ctx: ActorContext[SearchMsg], timers: TimerScheduler[SearchMsg]
+    ) -> Behavior[SearchMsg]:
+        venues.tell(Topic.Subscribe(ctx.self))
+        sends: set[Send] = set()
+        pushed = -inf
+
+        def on_message(msg: SearchMsg) -> Behavior[SearchMsg]:
+            nonlocal pushed
+            now = time.monotonic()
+            match msg:
+                case Watch(send, on):
+                    (sends.add if on else sends.discard)(send)
+                case VenuesChanged() if now - pushed < coalesce_s:
+                    if not timers.is_timer_active("push"):
+                        timers.start_single_timer("push", _Push(), pushed + coalesce_s - now)
+                case VenuesChanged() | _Push():
+                    pushed = now
+                    for send in sends:
+                        send(CHANGED)
+            return Behaviors.same
+
+        return Behaviors.receive_message(on_message)
+
+    return Behaviors.setup(lambda ctx: Behaviors.with_timers(lambda t: start(ctx, t)))
+
+
 def listener(
-    url: str, slot: Callable[[str], ActorRef[SlotCmd]], retry_s: float = 1.0
+    url: str,
+    slot: Callable[[str], ActorRef[SlotCmd]],
+    venues: ActorRef[Topic.Command[VenuesChanged]],
+    retry_s: float = 1.0,
 ) -> Behavior[Any]:
-    """Runs `listen` until stopped: a slot's change and a scan go to its entity; a (re)connect
+    """Runs `listen` until stopped: a slot's change and a scan go to its entity, the venues' to
+    their topic; a (re)connect
     refreshes every holder, since entities that aren't running can't be told."""
 
     def start(ctx: ActorContext[Any]) -> Behavior[Any]:
@@ -315,7 +385,12 @@ def listener(
         def on_scan(s: Scanned) -> None:
             slot(str(s.slot_id)).tell(SlotScanned(str(s.screen_id), str(s.booking_id), s.age))
 
-        task = asyncio.create_task(listen(url, on_slot, on_scan, retry_s=retry_s), name="listen")
+        def on_venues() -> None:
+            venues.tell(Topic.Publish(VenuesChanged()))
+
+        task = asyncio.create_task(
+            listen(url, on_slot, on_scan, on_venues, retry_s=retry_s), name="listen"
+        )
 
         def on_message(msg: Any) -> Behavior[Any]:
             if isinstance(msg, Listing):

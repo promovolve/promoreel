@@ -23,6 +23,7 @@ from ohra import (
     Sharding,
     SingletonActor,
     SplitBrainResolverSettings,
+    Topic,
 )
 from ohra.remote import RotatingKeysSSLEngineProvider
 
@@ -30,12 +31,15 @@ from promoreel.addresses import ADDRESS_ENTITY, AddressCmd
 from promoreel.pairing import PairingCmd, pairing_entity_type
 from promoreel.passkeys import ChallengeCmd, challenge_entity_type
 from promoreel.push import (
+    SearchMsg,
     SlotCmd,
     SlotMsg,
     Subscribe,
     Unsubscribe,
+    VenuesChanged,
     holder,
     listener,
+    open_searches,
     slot_entity_type,
 )
 from promoreel.site_map import SiteMap, SiteMapMsg, site_map
@@ -50,6 +54,8 @@ class Refs:
     """Where routes find the actors. `root` fills it, then sets `ready`."""
 
     ready: asyncio.Event
+    searches: ActorRef[SearchMsg]  # this pod's open searches
+    venues: ActorRef[Topic.Command[VenuesChanged]]  # this pod's end of the topic
     address: Callable[[str], EntityRef[AddressCmd]]
     challenge: Callable[[str], EntityRef[ChallengeCmd]]
     pairing: Callable[[str], EntityRef[PairingCmd]]
@@ -122,10 +128,12 @@ def root(
         refs.challenge = start_entity(ctx, challenge_entity_type(refs.address))
         refs.pairing = start_entity(ctx, pairing_entity_type())
         refs.sites = ctx.spawn(site_map(refs.site_map), "site-map")
+        refs.venues = ctx.spawn(Topic.create(VenuesChanged, "venues"), "venues-topic")
+        refs.searches = ctx.spawn(open_searches(refs.venues), "open-searches")
         if sources is not None:
             refs.source = start_entity(ctx, sources)
         if listen_url is not None:
-            start_singleton(ctx, listener(listen_url, slot), "listener")
+            start_singleton(ctx, listener(listen_url, slot, refs.venues), "listener")
         if sweep is not None:
             start_singleton(ctx, sweep, "sweep")
         refs.ready.set()
