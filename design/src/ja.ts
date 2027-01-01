@@ -182,6 +182,7 @@ export const JA: Record<string, string> = {
   'box': 'ボックス',
   'shape': '図形',
   'Drag to set the length and angle (Shift: by 15°)': 'ドラッグで長さと角度を変えます（Shiftで15°ずつ）',
+  'Drag to point the bubble': 'ドラッグで吹き出しの先を動かします',
   'image': '画像',
   'question': '質問',
   'marquee': '流れる文字',
