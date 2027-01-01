@@ -116,6 +116,7 @@ An R2 bucket needs three rules:
 - [Payments](docs/payments.md) and [checking them in a Stripe sandbox](docs/stripe-playbook.md)
 - [When ads play](docs/ad-loop.md): the loop a screen plays, and the owner's share of it
 - [Where a QR scan goes](docs/qr-scan-flows.md)
+- [Using an iPad as a screen](docs/ipad-screens.md): its settings, and what to do when videos freeze
 - [What is kept and removed](docs/data-retention.md) when an organisation leaves
 
 ## Development

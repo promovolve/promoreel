@@ -91,6 +91,7 @@ R2 のバケットには、次の三つのルールが必要です。
 - [支払い](docs/payments.md)と、[Stripe のサンドボックスでの確認](docs/stripe-playbook.md)
 - [広告が流れる順番](docs/ad-loop.md)：スクリーンが繰り返すループと、そのうちオーナーが使う分
 - [QRコードのスキャンの行き先](docs/qr-scan-flows.md)
+- [iPad をスクリーンとして使う](docs/ipad-screens.md)：必要な設定と、動画が止まったままのときの対処
 - 組織が退会するときに[残すものと削除するもの](docs/data-retention.md)
 
 ## 開発
