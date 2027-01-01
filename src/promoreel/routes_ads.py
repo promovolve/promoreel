@@ -37,8 +37,8 @@ DESIGN_STRINGS = {
     "ready": "Make it bookable",
     "newVersion": "Make a new version",  # the button, once the draft is ahead of the newest version
     "readyNote": (
-        "Saves your changes, then makes a version that bookings play. Making it costs"
-        " nothing and sends nothing to an owner."
+        "Saves your changes and makes the ad as it is now ready to book."
+        " This isn't a booking yet, and it costs nothing."
     ),
     "nameLabel": "Creative name",
     "posterAt": "The ad at {time} s",

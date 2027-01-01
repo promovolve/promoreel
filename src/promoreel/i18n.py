@@ -493,7 +493,7 @@ JA: dict[str, str] = {
     ),
     # the design page and its plugin
     "The design editor isn't built.": "デザインエディタがビルドされていません。",
-    "Saves your changes, then makes a version that bookings play. Making it costs nothing and sends nothing to an owner.": "変更を保存してから、予約で流れるバージョンを作ります。作るだけでは費用はかからず、オーナーにも何も届きません。",  # noqa: E501
+    "Saves your changes and makes the ad as it is now ready to book. This isn't a booking yet, and it costs nothing.": "変更を保存し、今の内容を予約に使えるようにします。まだ申し込みにはならず、費用もかかりません。",  # noqa: E501
     "Saves your changes, then makes a version that your screens play.": "変更を保存してから、あなたのスクリーンで流れるバージョンを作ります。",  # noqa: E501
     "Creative name": "広告名",
     "The ad at {time} s": "{time}秒の画面",
