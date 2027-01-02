@@ -203,9 +203,9 @@ JA: dict[str, str] = {
     "Nothing needs you as {side}.": "{side}としての対応はありません。",
     "Bookable": "予約できる",
     "Changed since this version": "このバージョン以降に変更あり",
-    "Bookings play the {when} version. Your edits reach them once you press “Make a new version” in"
+    "Your next booking uses the {when} version. To book your edits, press “Make a new version” in"
     " the editor.": (
-        "予約では {when} のバージョンが流れます。編集した内容は、編集画面で"
+        "次の予約で使うのは {when} のバージョンです。編集した内容は、編集画面で"
         "「新しいバージョンを作る」を押すと予約できます。"
     ),
     "Videos": "広告",
@@ -535,8 +535,8 @@ JA: dict[str, str] = {
     "Saved automatically": "自動保存済み",
     "Saving…": "保存中…",
     "Bookable version: {time}": "予約できるバージョン: {time}",
-    "Bookings play the version of {time} (later changes aren't in it)": (
-        "予約で流れるのは {time} のバージョンです（その後の変更は未反映）"
+    "Your next booking uses the version of {time} (later changes aren't in it)": (
+        "次の予約で使うのは {time} のバージョンです（その後の変更は未反映）"
     ),
     "Made a version you can book.": "予約できるバージョンを作りました。",
     "Try again": "もう一度試す",

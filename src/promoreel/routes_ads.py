@@ -107,7 +107,7 @@ DESIGN_STRINGS = {
     "unsaved": "Unsaved changes",
     "notSaved": "Not saved yet",
     "versionAt": "Bookable version: {time}",
-    "versionBehind": "Bookings play the version of {time} (later changes aren't in it)",
+    "versionBehind": "Your next booking uses the version of {time} (later changes aren't in it)",
     "keepTitle": "Save as a template",
     "keepNote": (
         "Everyone in your organisation can start from it."

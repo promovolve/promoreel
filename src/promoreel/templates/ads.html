@@ -29,7 +29,7 @@
         {%- if latest and not retail %}{% if ad.project %} · {% endif %}{{ t("Version") }} {{ when(latest.created_at) }} · {{ latest.video_name or t("Video") }}{% endif %}
       </div>
       {#- an advertiser's edits since: bookings still play the older version -#}
-      {% if status == "changed" and not retail %}<p class="hint">{{ t("Bookings play the {when} version. Your edits reach them once you press “Make a new version” in the editor.").format(when=when(latest.created_at)) }}</p>{% endif %}
+      {% if status == "changed" and not retail %}<p class="hint">{{ t("Your next booking uses the {when} version. To book your edits, press “Make a new version” in the editor.").format(when=when(latest.created_at)) }}</p>{% endif %}
     </div>
     {% if ad.id in playing %}{#- remove_ad refuses it: say why where the button is -#}
     <p class="remove"><button type="button" class="danger" disabled aria-describedby="playing-{{ ad.id }}">{{ t("Delete") }}</button> <span class="quiet" id="playing-{{ ad.id }}">{{ t("In the playlist of") }} {% for sid, name, reel in playing[ad.id] %}<a href="/slots/{{ sid }}/own{{ side_q }}">{{ name }}・{{ reel or t("Usual playlist") }}</a>{{ ", " if not loop.last }}{% endfor %}</span></p>

@@ -861,7 +861,7 @@ async def test_ads_page_lists_by_video_name(
         assert f'<a class="name" href="/design/{ad}">Spring</a>' in page
         assert f'<a href="/design/{ad}" tabindex="-1" aria-hidden="true"><video class="poster"' in page
         assert ">Edit<" not in page
-        assert "Bookings play the " in page and "Make a new version" in page  # what to do next
+        assert "Your next booking uses the " in page and "Make a new version" in page
         # a save that changes nothing doesn't count as an edit
         async with pool.connection() as conn:
             stamp = "select updated_at from ads where id = %s"
